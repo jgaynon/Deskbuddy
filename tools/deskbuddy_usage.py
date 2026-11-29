@@ -22,11 +22,17 @@ Usage:
 
 The device password (if you set one on Deskbuddy) is read from --password or the
 DESKBUDDY_PASSWORD environment variable.
+
+Firmware updates: with --firmware PATH (and --watch), the script also installs
+PATH on Deskbuddy over WiFi whenever that file changes, so dropping a freshly
+built .bin there is all an update takes. Each attempt is recorded in
+~/.deskbuddy/firmware_status.json. Needs the device password.
 """
 
 import argparse
 import base64
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -426,27 +432,195 @@ def send(host, password, payload, timeout=5):
         return resp.status, resp.read().decode("utf-8", errors="replace")
 
 
+FIRMWARE_STATUS = os.path.join(HOME, ".deskbuddy", "firmware_status.json")
+FIRMWARE_SETTLE_SECONDS = 3      # wait until the file stops changing before sending it
+FIRMWARE_RETRY_SECONDS = 300     # wait between attempts after a failed upload
+FIRMWARE_MAX_ATTEMPTS = 3        # per file, then wait for a new one
+FIRMWARE_MAX_BYTES = 0x1E0000    # app partition size with "Minimal SPIFFS (1.9MB APP with OTA)"
+ESP_IMAGE_MAGIC = 0xE9
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fetch_device_info(host, timeout=5):
+    with urllib.request.urlopen(f"http://{host}/api/info", timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def upload_firmware(host, password, path, timeout=180):
+    """POST the .bin to Deskbuddy's /update page. Returns (status, text)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    boundary = "deskbuddy" + hashlib.sha1(data[:4096]).hexdigest()[:16]
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"firmware\"; "
+            f"filename=\"{os.path.basename(path)}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            ).encode("ascii") + data + f"\r\n--{boundary}--\r\n".encode("ascii")
+    req = urllib.request.Request(f"http://{host}/update", data=body, method="POST")
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    token = base64.b64encode(f"admin:{password}".encode("utf-8")).decode("ascii")
+    req.add_header("Authorization", f"Basic {token}")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.status, resp.read().decode("utf-8", errors="replace")
+
+
+class FirmwareWatcher:
+    """Installs the firmware file on Deskbuddy each time the file changes."""
+
+    def __init__(self, path, host, password, status_path=FIRMWARE_STATUS):
+        self.path, self.host, self.password, self.status_path = path, host, password, status_path
+        self.status = self._load()
+        self.seen = None           # (size, mtime) last observed
+        self.seen_since = 0.0
+        self.seen_sha = None
+        self.next_try = 0.0
+        if "installed_sha256" not in self.status and os.path.isfile(path):
+            # First run: assume the file already there is what Deskbuddy runs.
+            self.status.update(installed_sha256=file_sha256(path), result="baseline",
+                               message="existing file taken as installed", time=time.time())
+            self._save()
+
+    def _load(self):
+        try:
+            with open(self.status_path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _save(self):
+        os.makedirs(os.path.dirname(self.status_path), exist_ok=True)
+        tmp = self.status_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.status, f, indent=2)
+        os.replace(tmp, self.status_path)
+
+    def _record(self, result, message, **extra):
+        self.status.update(result=result, message=message, time=time.time(),
+                           time_text=time.strftime("%Y-%m-%d %H:%M:%S"), **extra)
+        self._save()
+        log(f"firmware: {result}: {message}")
+
+    def tick(self, now):
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return
+        sig = (st.st_size, st.st_mtime)
+        if sig != self.seen:
+            self.seen, self.seen_since, self.seen_sha = sig, now, None
+            return
+        if now - self.seen_since < FIRMWARE_SETTLE_SECONDS or now < self.next_try:
+            return
+        if self.seen_sha is None:
+            self.seen_sha = file_sha256(self.path)
+        sha = self.seen_sha
+        if sha == self.status.get("installed_sha256"):
+            return
+        if sha == self.status.get("sha256") and self.status.get("result") in ("rejected", "gave up"):
+            return  # already decided about this file; wait for a new one
+
+        attempts = self.status.get("attempts", 0) if sha == self.status.get("sha256") else 0
+        with open(self.path, "rb") as f:
+            first = f.read(1)
+        if not first or first[0] != ESP_IMAGE_MAGIC or not (64 * 1024 <= st.st_size <= FIRMWARE_MAX_BYTES):
+            self._record("rejected", "not an ESP32 app image of a sensible size", sha256=sha, attempts=0)
+            return
+        if not self.password:
+            self._record("waiting", "no device password (set DESKBUDDY_PASSWORD)", sha256=sha, attempts=attempts)
+            self.next_try = now + FIRMWARE_RETRY_SECONDS
+            return
+
+        attempts += 1
+        try:
+            before = fetch_device_info(self.host).get("build")
+        except (urllib.error.URLError, OSError, ValueError):
+            before = None
+        try:
+            status, text = upload_firmware(self.host, self.password, self.path)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")[:200]
+            hint = " (wrong device password?)" if e.code == 401 else ""
+            self._fail(sha, attempts, f"HTTP {e.code}{hint} {detail}".strip())
+            return
+        except (urllib.error.URLError, OSError) as e:
+            self._fail(sha, attempts, f"could not reach {self.host}: {e}")
+            return
+
+        # Deskbuddy restarts after installing; wait for it to come back.
+        info, deadline = None, time.time() + 240
+        time.sleep(5)
+        while time.time() < deadline:
+            try:
+                info = fetch_device_info(self.host)
+                break
+            except (urllib.error.URLError, OSError, ValueError):
+                time.sleep(3)
+        extra = dict(sha256=sha, attempts=attempts, http_status=status, build_before=before,
+                     device_build=info.get("build") if info else None,
+                     device_ota_state=info.get("ota_state") if info else None)
+        self.status["installed_sha256"] = sha
+        if not info:
+            self._record("installed", text.strip() + " (device not back yet)", **extra)
+        elif before and info.get("build") == before:
+            # Accepted, but the old build is running: it crashed and rolled back.
+            self._record("rolled back", "Deskbuddy accepted the file but is still running the previous build",
+                         **extra)
+        else:
+            self._record("installed", text.strip(), **extra)
+
+    def _fail(self, sha, attempts, message):
+        if attempts >= FIRMWARE_MAX_ATTEMPTS:
+            self._record("gave up", message, sha256=sha, attempts=attempts)
+        else:
+            self._record("failed", message + f" (retrying in {FIRMWARE_RETRY_SECONDS // 60} min)",
+                         sha256=sha, attempts=attempts)
+            self.next_try = time.time() + FIRMWARE_RETRY_SECONDS
+
+
+def push_once(args, password, claude_src, chatgpt_src):
+    payload = build_payload(args, claude_src, chatgpt_src)
+    if args.dry_run:
+        print(json.dumps(payload, indent=2))
+        return
+    stamp = time.strftime("%H:%M:%S")
+    try:
+        status, text = send(args.host, password, payload)
+        summary = ", ".join(f"{r['label']} {r['text']}" for r in payload["rows"])
+        print(f"[{stamp}] sent: {summary} -> {status} {text}")
+    except urllib.error.HTTPError as e:
+        hint = " (wrong or missing device password?)" if e.code == 401 else ""
+        print(f"[{stamp}] Deskbuddy refused: HTTP {e.code}{hint}", file=sys.stderr)
+    except (urllib.error.URLError, OSError) as e:
+        print(f"[{stamp}] could not reach {args.host}: {e}", file=sys.stderr)
+
+
 def run_push(args):
     password = args.password or os.environ.get("DESKBUDDY_PASSWORD", "")
     claude_src, chatgpt_src = Source(), Source()
+    firmware = None
+    if args.firmware and args.watch and not args.dry_run:
+        firmware = FirmwareWatcher(os.path.abspath(args.firmware), args.host, password)
+    next_push = 0.0
     while True:
-        payload = build_payload(args, claude_src, chatgpt_src)
-        if args.dry_run:
-            print(json.dumps(payload, indent=2))
-        else:
-            stamp = time.strftime("%H:%M:%S")
+        now = time.time()
+        if now >= next_push:
+            push_once(args, password, claude_src, chatgpt_src)
+            if not args.watch:
+                return
+            next_push = now + args.watch
+        if firmware:
             try:
-                status, text = send(args.host, password, payload)
-                summary = ", ".join(f"{r['label']} {r['text']}" for r in payload["rows"])
-                print(f"[{stamp}] sent: {summary} -> {status} {text}")
-            except urllib.error.HTTPError as e:
-                hint = " (wrong or missing device password?)" if e.code == 401 else ""
-                print(f"[{stamp}] Deskbuddy refused: HTTP {e.code}{hint}", file=sys.stderr)
-            except (urllib.error.URLError, OSError) as e:
-                print(f"[{stamp}] could not reach {args.host}: {e}", file=sys.stderr)
-        if not args.watch:
-            return
-        time.sleep(args.watch)
+                firmware.tick(time.time())
+            except Exception as e:  # never let an update problem stop the usage pushes
+                log(f"firmware watcher error: {e}")
+            time.sleep(1)
+        else:
+            time.sleep(max(0.0, next_push - time.time()))
 
 
 def main():
@@ -466,6 +640,8 @@ def main():
     p_push.add_argument("--codex-exe", default=None, help="path to codex.exe (default: found automatically)")
     p_push.add_argument("--no-claude-api", action="store_true",
                         help="don't call Anthropic's usage endpoint; use only the status line cache")
+    p_push.add_argument("--firmware", default=None, metavar="PATH",
+                        help="with --watch: install this .bin on Deskbuddy whenever it changes")
 
     args = parser.parse_args()
     if args.mode == "statusline":

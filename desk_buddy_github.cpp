@@ -24,6 +24,19 @@
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
 #include <Update.h>
+#include <esp_ota_ops.h>
+
+// Shown at GET /api/info so an update tool can confirm the new build is running.
+const char* FIRMWARE_BUILD = __DATE__ " " __TIME__;
+
+// The board is often mounted where its BOOT/RST buttons can't be reached, so a
+// bad network update must not strand it. After an update the new firmware starts
+// "pending": it is only marked good once it has rejoined WiFi and served the web
+// interface for OTA_CONFIRM_MS. If it crashes or reboots before then, the
+// bootloader goes back to the previous firmware.
+const unsigned long OTA_CONFIRM_MS = 30000;
+// (verifyRollbackLater() is defined further down: Arduino inserts its generated
+// function prototypes above the first function in the file.)
 
 // =========================================================
 // WIFI / NETWORK
@@ -100,7 +113,8 @@ const uint16_t COL_BLUE   = 0x041F;
 
 String textColorKey = "standard";
 String unitKey = "metric"; // metric = C/mm, imperial = F/in
-String regionFormatKey = "europe"; // europe = 24h + dd.mm.yyyy, us = 12h + mm/dd/yyyy
+String regionFormatKey = "europe"; // date format: europe = dd.mm.yyyy, us = mm/dd/yyyy
+String clockFormatKey = "24";      // "24" or "12" (AM/PM)
 String timezoneKey = "europe_central";
 
 // =========================================================
@@ -460,6 +474,7 @@ const unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000UL;
 bool wifiWasConnected = false;
 unsigned long lastWifiRetryMs = 0;
 const unsigned long WIFI_RETRY_INTERVAL_MS = 60UL * 1000UL;
+uint8_t wifiRetryCount = 0;  // retries since the last successful connection
 
 // Device password: protects firmware updates and "Forget WiFi".
 // Empty means OTA updates are switched off.
@@ -560,9 +575,13 @@ static bool useUsRegionFormat() {
   return regionFormatKey == "us";
 }
 
+static bool use12HourClock() {
+  return clockFormatKey == "12";
+}
+
 static String formatClockParts(const struct tm& tmValue, bool withSeconds) {
   char buf[20];
-  const char* pattern = useUsRegionFormat()
+  const char* pattern = use12HourClock()
     ? (withSeconds ? "%I:%M:%S %p" : "%I:%M %p")
     : (withSeconds ? "%H:%M:%S" : "%H:%M");
   strftime(buf, sizeof(buf), pattern, &tmValue);
@@ -577,7 +596,7 @@ static String formatDateParts(const struct tm& tmValue) {
 
 static String formatMinuteOfDay(int minOfDay) {
   if (minOfDay < 0) return "--:--";
-  if (useUsRegionFormat()) {
+  if (use12HourClock()) {
     int hour24 = minOfDay / 60;
     int minute = minOfDay % 60;
     int hour12 = hour24 % 12;
@@ -1049,6 +1068,8 @@ void loadStoredSettings() {
   sleepIntervalMin = prefs.getInt("sleepMin", 10);
   unitKey          = prefs.getString("units", "metric");
   regionFormatKey  = prefs.getString("region", "europe");
+  // Before the clock had its own setting, the US date format also meant 12-hour time.
+  clockFormatKey   = prefs.getString("clock", regionFormatKey == "us" ? "12" : "24");
   timezoneKey      = sanitizeTimezoneKey(prefs.getString("tz", "europe_central"));
   flashModeEnabled = prefs.getBool("flashMode", false);
   wifiEnabled      = prefs.getBool("wifiEnabled", true);
@@ -1066,6 +1087,7 @@ void loadStoredSettings() {
 
   if (unitKey != "metric" && unitKey != "imperial") unitKey = "metric";
   if (regionFormatKey != "europe" && regionFormatKey != "us") regionFormatKey = "europe";
+  if (clockFormatKey != "24" && clockFormatKey != "12") clockFormatKey = "24";
   buddyNickname.trim();
   applyThemeByKey(accent, bg);
   applyTextColorByKey(txt);
@@ -1534,7 +1556,7 @@ void drawClockCardSprite(bool force = false) {
   sprClock.setTextDatum(TL_DATUM);
 
   sprClock.setTextColor(COL_TEXT, COL_PANEL);
-  if (useUsRegionFormat()) {
+  if (use12HourClock()) {
     int splitAt = timeBuf.lastIndexOf(' ');
     String clockMain = splitAt > 0 ? timeBuf.substring(0, splitAt) : timeBuf;
     String clockSuffix = splitAt > 0 ? timeBuf.substring(splitAt + 1) : "";
@@ -1624,7 +1646,7 @@ void drawSunEventWidget(int x, int y, int w, int h, String& cache, bool force = 
   sprSmall.drawString(label, 10, 8, 2);
 
   sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-  if (useUsRegionFormat()) {
+  if (use12HourClock()) {
     int splitAt = value.lastIndexOf(' ');
     String mainValue = splitAt > 0 ? value.substring(0, splitAt) : value;
     String suffix = splitAt > 0 ? value.substring(splitAt + 1) : "";
@@ -2010,7 +2032,7 @@ void updateWeatherDynamic() {
     tft.setTextColor(COL_DIM, COL_PANEL);
     tft.drawString(nl, 18, PAGE_ROW3_Y + 8, 2);
     tft.setTextColor(COL_TEXT, COL_PANEL);
-    if (useUsRegionFormat()) {
+    if (use12HourClock()) {
       int splitAt = nt.lastIndexOf(' ');
       String sunMain = splitAt > 0 ? nt.substring(0, splitAt) : nt;
       String sunSuffix = splitAt > 0 ? nt.substring(splitAt + 1) : "";
@@ -2502,6 +2524,10 @@ void handleRoot() {
   page += "<option value='europe'" + String(region=="europe"?" selected":"") + ">European: dd.mm.yyyy</option>";
   page += "<option value='us'" + String(region=="us"?" selected":"") + ">US: mm/dd/yyyy</option>";
   page += "</select></div>";
+  page += "<div><label class='label'>Clock format</label><select name='clock'>";
+  page += "<option value='24'" + String(clockFormatKey=="24"?" selected":"") + ">24-hour: 14:30</option>";
+  page += "<option value='12'" + String(clockFormatKey=="12"?" selected":"") + ">12-hour: 2:30 PM</option>";
+  page += "</select></div>";
   page += "<div><label class='label'>Time zone</label><select name='tz'>";
   appendTimezoneOptions(page, tz);
   page += "</select></div>";
@@ -2625,7 +2651,8 @@ void handleSave() {
   String newText   = server.hasArg("text") ? server.arg("text") : "standard";
   String newUnits  = server.hasArg("units") ? server.arg("units") : "metric";
   String newRegion = server.hasArg("region") ? server.arg("region") : "europe";
-  String newTz     = server.hasArg("tz") ? server.arg("tz") : timezoneKey;
+  String newClock  = server.hasArg("clock") ? server.arg("clock") : clockFormatKey;
+  String newTz    = server.hasArg("tz") ? server.arg("tz") : timezoneKey;
   String newLoc    = server.hasArg("locname") ? server.arg("locname") : locationName;
   String newNickname = server.hasArg("nickname") ? server.arg("nickname") : buddyNickname;
   HomeWidgetType newHomeSlots[HOME_SLOT_COUNT];
@@ -2648,6 +2675,7 @@ void handleSave() {
   if (newNickname.length() > 24) newNickname = newNickname.substring(0, 24);
   if (newUnits != "metric" && newUnits != "imperial") newUnits = "metric";
   if (newRegion != "europe" && newRegion != "us") newRegion = "europe";
+  if (newClock != "24" && newClock != "12") newClock = "24";
   newTz = sanitizeTimezoneKey(newTz);
 
   int newSleepMin = server.hasArg("sleepMin") ? server.arg("sleepMin").toInt() : sleepIntervalMin;
@@ -2666,6 +2694,7 @@ void handleSave() {
   LNG = newLng;
   unitKey = newUnits;
   regionFormatKey = newRegion;
+  clockFormatKey = newClock;
   timezoneKey = newTz;
   flashModeEnabled = newFlashMode;
   for (int i = 0; i < HOME_SLOT_COUNT; i++) {
@@ -2685,6 +2714,7 @@ void handleSave() {
   prefs.putString("text", newText);
   prefs.putString("units", unitKey);
   prefs.putString("region", regionFormatKey);
+  prefs.putString("clock", clockFormatKey);
   prefs.putString("tz", timezoneKey);
   prefs.putString("nickname", buddyNickname);
   prefs.putString("locname", locationName);
@@ -2975,8 +3005,51 @@ void handleUsageGet() {
   server.send(200, "application/json", json);
 }
 
+// Tells the ESP32 core not to accept a new update at boot; confirmOtaImageWhenHealthy() does it later.
+extern "C" bool verifyRollbackLater() { return true; }
+
+// Returns "pending" while a freshly installed update is still on probation.
+String otaImageState() {
+  esp_ota_img_states_t state;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK) return "unknown";
+  if (state == ESP_OTA_IMG_PENDING_VERIFY) return "pending";
+  if (state == ESP_OTA_IMG_VALID) return "valid";
+  return "factory";  // flashed by USB, not through an update
+}
+
+// Marks a freshly installed update as good once it has been online for a while.
+void confirmOtaImageWhenHealthy() {
+  static bool done = false;
+  static unsigned long onlineSinceMs = 0;
+  if (done) return;
+
+  if (WiFi.status() != WL_CONNECTED) {
+    onlineSinceMs = 0;
+    return;
+  }
+  if (onlineSinceMs == 0) onlineSinceMs = millis();
+  if (millis() - onlineSinceMs < OTA_CONFIRM_MS) return;
+
+  done = true;
+  if (otaImageState() == "pending") {
+    esp_ota_mark_app_valid_cancel_rollback();
+    Serial.println("Update confirmed: this firmware is now the one to keep");
+  }
+}
+
+void handleInfoGet() {
+  String json = "{\"build\":\"" + String(FIRMWARE_BUILD) + "\"";
+  json += ",\"uptime_s\":" + String(millis() / 1000UL);
+  json += ",\"ota_state\":\"" + otaImageState() + "\"";
+  json += ",\"partition\":\"" + String(esp_ota_get_running_partition()->label) + "\"";
+  json += ",\"updates_enabled\":" + String(devicePassword.length() > 0 ? "true" : "false");
+  json += "}";
+  server.send(200, "application/json", json);
+}
+
 void setupWebServer() {
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/api/info", HTTP_GET, handleInfoGet);
   server.on("/api/usage", HTTP_POST, handleUsagePost);
   server.on("/api/usage", HTTP_GET, handleUsageGet);
   server.on("/save", HTTP_POST, handleSave);
@@ -3218,6 +3291,7 @@ void updateWiFiConnectionState() {
   if (connected && !wifiWasConnected) {
     wifiWasConnected = true;
     wifiConnectInProgress = false;
+    wifiRetryCount = 0;
     onWiFiConnected();
     return;
   }
@@ -3239,9 +3313,15 @@ void updateWiFiConnectionState() {
     return;
   }
 
-  // Not connected and not trying: retry the saved network every so often.
-  if (millis() - lastWifiRetryMs >= WIFI_RETRY_INTERVAL_MS) {
+  // Not connected and not trying: retry the saved network. The first retries come
+  // quickly, because a connect right after a restart often fails once (the router
+  // may still hold the old connection); after that, once a minute.
+  static const unsigned long QUICK_RETRY_MS[] = {3000UL, 10000UL, 20000UL};
+  const uint8_t quickRetries = sizeof(QUICK_RETRY_MS) / sizeof(QUICK_RETRY_MS[0]);
+  unsigned long interval = wifiRetryCount < quickRetries ? QUICK_RETRY_MS[wifiRetryCount] : WIFI_RETRY_INTERVAL_MS;
+  if (millis() - lastWifiRetryMs >= interval) {
     lastWifiRetryMs = millis();
+    if (wifiRetryCount < 255) wifiRetryCount++;
     beginWiFiConnect();
   }
 }
@@ -3322,6 +3402,7 @@ void loop() {
   server.handleClient();
   if (otaRunning) ArduinoOTA.handle();
   updateWiFiConnectionState();
+  confirmOtaImageWhenHealthy();
   updateFocusTimerState();
   updateTimerDoneDialogState();
   handleAutoSleep();

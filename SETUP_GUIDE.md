@@ -156,7 +156,8 @@ From the browser interface, you can adjust things like:
 
 - Accent colors and theme
 - Text colors
-- Regional time and date format
+- Date format, and 12-hour or 24-hour clock
+- Time zone
 - Timer presets
 - Weather location
 - Notes
@@ -184,6 +185,20 @@ The same password protects **Forget WiFi**. To change or remove it later, you ne
 4. Choose the `.bin` file and press **Upload and install**
 
 Deskbuddy shows the progress on screen and restarts when it is done. Your settings and WiFi are kept.
+
+### Option C: install automatically when a new build appears
+
+The usage script from section 11 can also install firmware for you. Add `--firmware` with the path of a `.bin` file:
+
+```
+python tools/deskbuddy_usage.py push --host deskbuddy.local --watch 60 --firmware firmware/deskbuddy.bin
+```
+
+Whenever that file changes, the script uploads it to Deskbuddy and waits for it to restart. It needs the device password in the `DESKBUDDY_PASSWORD` environment variable. The first file it sees is assumed to be installed already. Each attempt is recorded in `~/.deskbuddy/firmware_status.json`, and `http://deskbuddy.local/api/info` shows which build is running.
+
+### If an update goes wrong
+
+A new firmware has to rejoin WiFi and stay up for 30 seconds before Deskbuddy keeps it. If it crashes or restarts before then, Deskbuddy goes back to the previous firmware by itself. Until it is confirmed, `/api/info` shows `"ota_state":"pending"`. A firmware that hangs without restarting isn't caught, so unplug it once to trigger the rollback.
 
 ### Option B: upload straight from Arduino IDE
 
@@ -258,8 +273,9 @@ To start it automatically, create a Windows Task Scheduler task that runs at log
 ### Upload fails
 
 - Make sure the correct COM port is selected
-- Try another USB cable
+- Try another USB cable, and plug it straight into the PC rather than a hub
 - Hold the **BOOT** button during upload if needed
+- "Wrong boot mode detected (0x13)" means the board didn't enter download mode by itself. Hold **BOOT**, tap **RST**, release **BOOT**, then upload. Once Deskbuddy is running, use WiFi updates (section 10) instead
 
 ### WiFi does not connect
 
