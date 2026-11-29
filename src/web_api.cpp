@@ -1,0 +1,347 @@
+// Web endpoints: firmware upload, device password, Forget WiFi, AI usage, device info.
+#include "app.h"
+#include <Update.h>
+#include <WiFiManager.h>
+#include <esp_ota_ops.h>
+
+// =========================================================
+// WEB: FIRMWARE UPDATE / DEVICE PASSWORD / FORGET WIFI
+// =========================================================
+String simplePage(const String& title, const String& body) {
+  String page;
+  page.reserve(1600 + body.length());
+  page += "<!doctype html><html><head><meta charset='utf-8'>";
+  page += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
+  page += "<title>" + title + "</title><style>";
+  page += ":root{color-scheme:dark;}body{margin:0;background:#0b1018;color:#edf2f7;font-family:system-ui,sans-serif;}";
+  page += ".wrap{max-width:560px;margin:0 auto;padding:28px 16px;}";
+  page += ".panel{background:#171b22;border:1px solid #2d3748;border-radius:18px;padding:20px;}";
+  page += "h1{font-size:24px;margin:0 0 10px 0;}p{color:#94a3b8;font-size:14px;line-height:1.5;}";
+  page += "input{width:100%;border-radius:12px;border:1px solid #334155;background:#0b1220;color:#edf2f7;padding:12px;box-sizing:border-box;font:inherit;}";
+  page += "button{margin-top:16px;background:#38bdf8;border:none;color:#001018;padding:13px 18px;border-radius:12px;font-weight:800;cursor:pointer;font:inherit;}";
+  page += "a{color:#67e8f9;}progress{width:100%;margin-top:16px;}";
+  page += "</style></head><body><div class='wrap'><div class='panel'>";
+  page += body;
+  page += "</div></div></body></html>";
+  return page;
+}
+
+// Returns true when the request carries the device password. Otherwise it has
+// already sent a refusal or a login prompt.
+bool requireDevicePassword() {
+  if (devicePassword.length() == 0) {
+    server.send(403, "text/html; charset=utf-8", simplePage("Updates off",
+      "<h1>Firmware updates are off</h1><p>Set a device password in the Deskbuddy settings first.</p><p><a href='/'>Back to settings</a></p>"));
+    return false;
+  }
+  if (!server.authenticate(OTA_USER, devicePassword.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    return false;
+  }
+  return true;
+}
+
+void handleUpdatePage() {
+  if (!requireDevicePassword()) return;
+
+  String body;
+  body += "<h1>Firmware update</h1>";
+  body += "<p>Upload a compiled Deskbuddy <b>.bin</b> file. In Arduino IDE use <i>Sketch &gt; Export Compiled Binary</i>. ";
+  body += "Deskbuddy restarts by itself when the upload finishes. Your settings are kept.</p>";
+  body += "<form id='f' method='POST' action='/update' enctype='multipart/form-data'>";
+  body += "<input type='file' name='firmware' accept='.bin' required>";
+  body += "<button type='submit'>Upload and install</button>";
+  body += "<progress id='p' max='100' value='0' hidden></progress><p id='s'></p></form>";
+  body += "<p><a href='/'>Back to settings</a></p>";
+  body += "<script>";
+  body += "document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();";
+  body += "var x=new XMLHttpRequest(),p=document.getElementById('p'),s=document.getElementById('s');";
+  body += "p.hidden=false;x.upload.onprogress=function(ev){if(ev.lengthComputable){p.value=Math.round(ev.loaded*100/ev.total);}};";
+  body += "x.onload=function(){s.textContent=x.responseText;if(x.status==200){setTimeout(function(){location.href='/';},15000);}};";
+  body += "x.onerror=function(){s.textContent='Upload failed. Check the connection and try again.';};";
+  body += "x.open('POST','/update');x.send(new FormData(this));});";
+  body += "</script>";
+  server.send(200, "text/html; charset=utf-8", simplePage("Firmware update", body));
+}
+
+static bool webUpdateAuthorized = false;
+static String webUpdateError = "";
+
+void handleUpdateUpload() {
+  HTTPUpload& upload = server.upload();
+
+  if (upload.status == UPLOAD_FILE_START) {
+    webUpdateError = "";
+    webUpdateAuthorized = devicePassword.length() > 0 &&
+                          server.authenticate(OTA_USER, devicePassword.c_str());
+    if (!webUpdateAuthorized) return;
+
+    showUpdateScreen("web upload");
+    drawUpdateProgress(-1, "Receiving...");
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) webUpdateError = Update.errorString();
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (!webUpdateAuthorized || webUpdateError.length()) return;
+    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      webUpdateError = Update.errorString();
+      return;
+    }
+    static size_t lastShownKb = 0;
+    size_t kb = upload.totalSize / 1024;
+    if (kb < lastShownKb || kb - lastShownKb >= 32) {
+      lastShownKb = kb;
+      drawUpdateProgress(-1, String(kb) + " KB received");
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (!webUpdateAuthorized || webUpdateError.length()) return;
+    if (!Update.end(true)) webUpdateError = Update.errorString();
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (webUpdateAuthorized) Update.abort();
+    webUpdateError = "Upload aborted";
+  }
+}
+
+void handleUpdateDone() {
+  if (!webUpdateAuthorized) {
+    requireDevicePassword();
+    return;
+  }
+
+  if (webUpdateError.length() || Update.hasError()) {
+    String reason = webUpdateError.length() ? webUpdateError : String(Update.errorString());
+    if (Update.isRunning()) Update.abort();
+    server.send(500, "text/plain", "Update failed: " + reason);
+    drawUpdateProgress(0, "Update failed");
+    delay(2000);
+    pageDirty = true;
+    return;
+  }
+
+  server.send(200, "text/plain", "Update installed. Deskbuddy is restarting...");
+  drawUpdateProgress(100, "Done. Restarting...");
+  delay(1000);
+  ESP.restart();
+}
+
+void handleDevicePassword() {
+  String current = server.arg("current");
+  String next    = server.arg("newpass");
+  String confirm = server.arg("confirm");
+  bool turnOff   = server.hasArg("disable");
+
+  String result;
+  if (devicePassword.length() > 0 && current != devicePassword) {
+    result = "wrong";
+  } else if (turnOff) {
+    devicePassword = "";
+    result = "off";
+  } else if (next.length() < 8) {
+    result = "short";
+  } else if (next != confirm) {
+    result = "mismatch";
+  } else {
+    devicePassword = next;
+    result = "saved";
+  }
+
+  if (result == "saved" || result == "off") {
+    prefs.putString("devPass", devicePassword);
+    restartNetworkServices();
+  }
+
+  server.sendHeader("Location", "/?dev=" + result + "#network");
+  server.send(303);
+}
+
+void handleForgetWiFi() {
+  if (devicePassword.length() > 0 && server.arg("current") != devicePassword) {
+    server.sendHeader("Location", "/?dev=wrong#network");
+    server.send(303);
+    return;
+  }
+
+  String body;
+  body += "<h1>WiFi forgotten</h1>";
+  body += "<p>Deskbuddy is restarting into setup mode. On your phone or laptop, join the WiFi network <b>";
+  body += SETUP_AP_NAME;
+  body += "</b> and choose your new network. If the setup page does not open by itself, go to <b>http://192.168.4.1</b>.</p>";
+  server.send(200, "text/html; charset=utf-8", simplePage("WiFi forgotten", body));
+
+  delay(1000);
+  prefs.putBool("wifiSaved", false);
+  WiFiManager wm;
+  wm.resetSettings();
+  ESP.restart();
+}
+
+// =========================================================
+// WEB: AI USAGE API
+// =========================================================
+// POST /api/usage with JSON:
+// {"rows":[{"label":"Claude","percent":23.5,"percent2":41,"text":"24%"}, ...]}
+// percent/percent2 are 0-100 (leave out if unknown); text is optional.
+// Needs the device password (HTTP basic auth, user "admin") when one is set.
+void handleUsagePost() {
+  if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    return;
+  }
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing JSON body\"}");
+    return;
+  }
+
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain"))) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid JSON\"}");
+    return;
+  }
+  JsonArrayConst rows = doc["rows"];
+  if (rows.isNull()) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"rows missing\"}");
+    return;
+  }
+
+  int count = 0;
+  for (JsonObjectConst r : rows) {
+    if (count >= USAGE_MAX_ROWS) break;
+    UsageRow& row = usageRows[count];
+
+    strlcpy(row.label, r["label"] | "?", sizeof(row.label));
+    row.percent  = r["percent"].isNull()  ? -1.0f : constrain(r["percent"].as<float>(), 0.0f, 100.0f);
+    row.percent2 = r["percent2"].isNull() ? -1.0f : constrain(r["percent2"].as<float>(), 0.0f, 100.0f);
+
+    const char* text = r["text"] | "";
+    if (*text) {
+      strlcpy(row.text, text, sizeof(row.text));
+    } else if (row.percent >= 0) {
+      snprintf(row.text, sizeof(row.text), "%d%%", (int)lroundf(row.percent));
+    } else {
+      strlcpy(row.text, "--", sizeof(row.text));
+    }
+    count++;
+  }
+
+  usageRowCount = count;
+  usageReceivedMs = millis();
+  clearHomeSlotCaches();
+
+  char reply[40];
+  snprintf(reply, sizeof(reply), "{\"ok\":true,\"rows\":%d}", count);
+  server.send(200, "application/json", reply);
+}
+
+void sendJson(const JsonDocument& doc) {
+  String json;
+  serializeJson(doc, json);
+  server.send(200, "application/json", json);
+}
+
+void handleUsageGet() {
+  JsonDocument doc;
+  JsonArray rows = doc["rows"].to<JsonArray>();
+  for (int i = 0; i < usageRowCount; i++) {
+    JsonObject row = rows.add<JsonObject>();
+    row["label"] = usageRows[i].label;
+    row["percent"] = usageRows[i].percent;
+    row["percent2"] = usageRows[i].percent2;
+    row["text"] = usageRows[i].text;
+  }
+  if (usageRowCount) doc["age_sec"] = (millis() - usageReceivedMs) / 1000UL;
+  else doc["age_sec"] = nullptr;
+  sendJson(doc);
+}
+
+// GET /api/info: which firmware is running and how the device is doing.
+// "build" identifies the exact firmware image, so update tools can tell
+// whether a new one is running (or whether it rolled back).
+void handleInfoGet() {
+  JsonDocument doc;
+  doc["build"] = firmwareImageId();
+  doc["built"] = FIRMWARE_BUILT;
+  doc["uptime_s"] = millis() / 1000UL;
+  doc["ota_state"] = otaImageState();
+  doc["partition"] = esp_ota_get_running_partition()->label;
+  doc["updates_enabled"] = devicePassword.length() > 0;
+  doc["free_heap"] = ESP.getFreeHeap();
+  doc["largest_free_block"] = ESP.getMaxAllocHeap();
+  doc["min_free_heap"] = ESP.getMinFreeHeap();
+  doc["wifi_rssi"] = WiFi.RSSI();
+
+  JsonObject data = doc["data"].to<JsonObject>();
+  data["temp_c"] = tempC;  // NAN is sent as null
+  data["rain_mm"] = precipMm;
+  data["kp"] = kpIndex;
+  data["sunrise"] = formatMinuteOfDay(sunriseMin);
+  data["sunset"] = formatMinuteOfDay(sunsetMin);
+  data["last_sync"] = (long long)lastSyncTime;
+  sendJson(doc);
+}
+
+namespace {
+WiFiClient previewClient;
+
+// Streams a finished widget sprite to previewClient as a 24-bit BMP.
+void sendSpriteAsBmp(TFT_eSprite& spr) {
+  const int w = spr.width(), h = spr.height();
+  const uint32_t rowBytes = (w * 3 + 3) & ~3u;
+  const uint32_t imageBytes = rowBytes * h;
+  uint8_t header[54] = {'B', 'M'};
+  auto put32 = [&](int at, uint32_t v) {
+    for (int i = 0; i < 4; i++) header[at + i] = (v >> (8 * i)) & 0xFF;
+  };
+  put32(2, 54 + imageBytes);
+  put32(10, 54);
+  put32(14, 40);
+  put32(18, w);
+  put32(22, h);  // positive height: rows stored bottom-up
+  header[26] = 1;
+  header[28] = 24;
+  put32(34, imageBytes);
+
+  server.setContentLength(54 + imageBytes);
+  server.send(200, "image/bmp", "");
+  previewClient.write(header, sizeof(header));
+
+  uint8_t row[SCREEN_W * 3 + 4] = {0};
+  for (int y = h - 1; y >= 0; y--) {
+    for (int x = 0; x < w; x++) {
+      uint16_t c = spr.readPixel(x, y);
+      uint8_t r = (c >> 11) & 0x1F, g = (c >> 5) & 0x3F, b = c & 0x1F;
+      row[x * 3 + 0] = (b << 3) | (b >> 2);
+      row[x * 3 + 1] = (g << 2) | (g >> 4);
+      row[x * 3 + 2] = (r << 3) | (r >> 2);
+    }
+    previewClient.write(row, rowBytes);
+  }
+}
+}  // namespace
+
+// GET /api/widget?type=moon: draws one Home widget off-screen, exactly as it
+// would look right now, and returns it as a BMP image. (The display on this
+// board can't be read back, so this is the way to see a widget remotely.)
+void handleWidgetPreview() {
+  HomeWidgetType type = homeWidgetFromKey(server.arg("type"));
+  int x, y, w, h;
+  getHomeSlotRect(0, x, y, w, h);
+
+  previewClient = server.client();
+  spriteCaptureHook = sendSpriteAsBmp;
+  uint32_t scratchCache = 0;
+  drawWidget(type, 0, 0, w, h, scratchCache, true);
+  spriteCaptureHook = nullptr;
+  previewClient = WiFiClient();
+}
+
+void setupWebServer() {
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/api/info", HTTP_GET, handleInfoGet);
+  server.on("/api/widget", HTTP_GET, handleWidgetPreview);
+  server.on("/api/usage", HTTP_POST, handleUsagePost);
+  server.on("/api/usage", HTTP_GET, handleUsageGet);
+  server.on("/save", HTTP_POST, handleSave);
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+  server.on("/device", HTTP_POST, handleDevicePassword);
+  server.on("/wifireset", HTTP_POST, handleForgetWiFi);
+  server.begin();
+}

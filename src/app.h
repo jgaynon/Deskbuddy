@@ -1,0 +1,31 @@
+// Umbrella header: every module includes this. Libraries that are only needed
+// in one place (WiFiManager, ArduinoOTA, Update...) are included there instead.
+#pragma once
+#include <Arduino.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <TFT_eSPI.h>
+#include <time.h>
+#include <math.h>
+#include <ArduinoJson.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <SPI.h>
+#include <XPT2046_Touchscreen.h>
+
+#include "app_config.h"
+#include "state.h"
+#include "format.h"
+#include "settings.h"
+#include "power.h"
+#include "focus_timer.h"
+#include "input.h"
+#include "weather.h"
+#include "moon.h"
+#include "display.h"
+#include "widgets.h"
+#include "pages.h"
+#include "web_settings.h"
+#include "web_api.h"
+#include "connectivity.h"

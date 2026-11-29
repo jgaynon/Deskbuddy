@@ -1,0 +1,12 @@
+// Drawing primitives shared by all screens.
+#pragma once
+
+void drawCard(int x, int y, int w, int h, bool accent = false);
+void drawTopBar(const String& title);
+void drawNavBar();
+void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent = false);
+extern void (*spriteCaptureHook)(TFT_eSprite& spr);
+void pushSpriteAndDelete(TFT_eSprite& spr, int x, int y);
+void drawCleanSunIcon(TFT_eSprite& spr, int cx, int cy, uint16_t c);
+void drawMoonIcon(TFT_eSprite& spr, int cx, int cy, uint16_t c);
+int drawWrappedTextLimited(int x, int y, int maxW, const String& text, int font, uint16_t fg, uint16_t bg, int maxLines);

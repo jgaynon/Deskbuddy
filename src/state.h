@@ -1,0 +1,129 @@
+// State shared between modules. Defined in state.cpp.
+#pragma once
+#include <Arduino.h>
+#include <TFT_eSPI.h>
+#include <XPT2046_Touchscreen.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include "app_config.h"
+
+extern const char* const FIRMWARE_BUILT;  // when state.cpp was last compiled (informational)
+
+// Hardware and services
+extern TFT_eSPI tft;
+extern TFT_eSprite sprClock;
+extern TFT_eSprite sprSmall;
+extern SPIClass touchSPI;
+extern XPT2046_Touchscreen ts;
+extern WebServer server;
+extern Preferences prefs;
+
+// Location
+extern float LAT;
+extern float LNG;
+extern String locationName;
+
+// Theme colours (RGB565), set by applyThemeByKey() / applyTextColorByKey()
+extern uint16_t COL_BG;
+extern uint16_t COL_PANEL;
+extern uint16_t COL_PANEL_ALT;
+extern uint16_t COL_STROKE;
+extern uint16_t COL_TEXT;
+extern uint16_t COL_DIM;
+extern uint16_t COL_ACCENT;
+
+// User settings
+extern String textColorKey;
+extern String unitKey;          // metric = C/mm, imperial = F/in
+extern String regionFormatKey;  // date format: europe = dd.mm.yyyy, us = mm/dd/yyyy
+extern String clockFormatKey;   // "24" or "12" (AM/PM)
+extern String timezoneKey;
+extern String notesText;
+extern String buddyNickname;
+extern HomeWidgetType homeWidgetSlots[HOME_SLOT_COUNT];
+extern int timerPresetMin[6];
+extern bool flashModeEnabled;
+extern int sleepIntervalMin;
+extern int sleepOffDelaySec;
+extern String devicePassword;  // protects firmware updates and Forget WiFi; empty = updates off
+
+// AI usage rows pushed from the PC
+extern UsageRow usageRows[USAGE_MAX_ROWS];
+extern int usageRowCount;
+extern unsigned long usageReceivedMs;
+
+// Page state
+extern Page currentPage;
+extern Page lastDrawnPage;
+extern unsigned long lastClockTick;
+extern unsigned long lastDataTick;
+extern bool pageDirty;
+extern bool dataDirty;
+extern bool notesDirty;
+
+// Draw caches. Each holds a hash of what was last drawn in that spot (see
+// textHash()), so a redraw only happens when the content changes. 0 = redraw.
+extern uint32_t cacheHomeSlots[HOME_SLOT_COUNT];
+extern uint32_t cacheClock;
+extern uint32_t cacheFocusTimer;
+extern uint32_t cacheTimerMenu;
+extern uint32_t cacheTimerDone;
+extern uint32_t cacheTimerDoneCountdown;
+extern uint32_t cacheTimerDoneFlash;
+extern uint32_t lastWifiText;
+extern uint32_t lastSignalText;
+extern uint32_t lastIpText;
+extern uint32_t lastUptimeText;
+extern uint32_t lastTempText;
+extern uint32_t lastRainText;
+extern uint32_t lastUvText;
+extern uint32_t lastUvLevelText;
+extern uint32_t lastKpText;
+extern uint32_t lastKpLevelText;
+extern uint32_t lastWindText;
+extern uint32_t lastWindDirText;
+extern uint32_t lastNextSunLabel;
+extern uint32_t lastNextSunTime;
+extern uint32_t lastNotesText;
+extern uint32_t lastNetworkToggleText;
+
+// Focus timer
+extern bool focusMenuOpen;
+extern bool focusTimerRunning;
+extern bool focusTimerFinished;
+extern unsigned long focusEndMs;
+extern unsigned long focusDurationSec;
+extern unsigned long focusRemainingSec;
+extern bool timerDoneDialogOpen;
+extern unsigned long timerDoneDialogStartedMs;
+
+// WiFi and network services
+extern bool wifiEnabled;
+extern bool wifiConnectInProgress;
+extern unsigned long wifiConnectStartedMs;
+extern bool wifiWasConnected;
+extern unsigned long lastWifiRetryMs;
+extern uint8_t wifiRetryCount;  // retries since the last successful connection
+extern bool otaRunning;
+extern bool mdnsRunning;
+
+// Weather, sun and Kp data (NAN / -1 = not known yet)
+extern float tempC;
+extern float tempMinC;
+extern float tempMaxC;
+extern float precipMm;
+extern float windSpeedMs;
+extern float windDirectionDeg;
+extern float uvIndex;
+extern time_t lastWeatherFetch;
+extern float kpIndex;
+extern time_t lastKpFetch;
+extern int sunriseMin;  // minutes after local midnight
+extern int sunsetMin;
+extern time_t lastSyncTime;
+
+// Sleep
+extern bool sleepDimmed;
+extern bool sleepOff;
+extern bool manualDimMode;
+extern unsigned long lastInteractionMs;

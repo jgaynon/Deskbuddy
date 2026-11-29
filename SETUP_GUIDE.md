@@ -1,7 +1,6 @@
 # Deskbuddy Setup Guide
 
-This guide explains how to install and upload the Deskbuddy software to a compatible ESP32 touchscreen board using **Arduino IDE**.
-
+This guide explains how to install and upload the Deskbuddy software to a compatible ESP32 touchscreen board using **Arduino IDE**. If you prefer **PlatformIO**, see [Building with PlatformIO](#building-with-platformio) instead of steps 1 to 7.
 
 ## What You Need
 
@@ -83,13 +82,24 @@ If you are using a specific ESP32 touchscreen board variant, it is a good idea t
 
 ## 4. Open the Deskbuddy Code
 
-Open the Deskbuddy project in Arduino IDE.
+In Arduino IDE, choose **File > Open** and open [deskbuddy.ino](deskbuddy.ino) in the Deskbuddy folder. The folder name must stay `deskbuddy`, the same as the `.ino` file.
 
-For the public version, use:
+The code itself is in [src/](src/), one file per part of the app:
 
-- [desk_buddy_github.cpp]
+| File | What it does |
+|---|---|
+| `main.cpp` | `setup()` and `loop()` |
+| `app_config.h` | Pins, layout, timings and shared types |
+| `state.h` / `state.cpp` | Data shared between the parts below |
+| `settings.cpp` | Themes, time zones, the widget list, loading saved settings |
+| `weather.cpp` | Weather, sunrise and sunset (Open-Meteo) and the Kp index (NOAA) |
+| `widgets.cpp`, `moon.cpp` | The clock card and the Home widgets |
+| `pages.cpp`, `display.cpp` | The four pages, pop-ups, touch handling and drawing helpers |
+| `web_settings.cpp` | The settings web page |
+| `web_api.cpp` | Firmware upload, device password and the `/api/...` endpoints |
+| `connectivity.cpp` | WiFi setup portal, reconnects, network updates and rollback |
 
-If you rename the file or convert it to an `.ino`, that is also fine as long as the project builds correctly in Arduino IDE.
+Arduino IDE compiles everything in `src/` automatically.
 
 ## 5. WiFi Credentials (nothing to edit)
 
@@ -122,6 +132,17 @@ Once everything is configured:
 3. Wait for the sketch to compile and flash
 
 On some ESP32 boards, you may need to hold the **BOOT** button during upload if flashing does not start automatically.
+
+## Building with PlatformIO
+
+The folder is also a PlatformIO project ([platformio.ini](platformio.ini)). It installs the board support and all libraries by itself, and reads the display settings from `User_Setup.h` in the project folder, so step 3 isn't needed.
+
+1. Install [PlatformIO](https://platformio.org/install), either the VS Code extension or `pip install platformio`
+2. Open the Deskbuddy folder and build: `pio run`. The first build downloads the ESP32 tools, which takes a few minutes
+3. Flash the first time over USB: `pio run -t upload`
+4. After that, upload `.pio/build/cyd/firmware.bin` over WiFi (section 10)
+
+Run `pio` from PowerShell, Command Prompt or VS Code. Git Bash isn't supported by the ESP32 tool installer.
 
 ## 8. First Boot and WiFi Setup
 
@@ -163,8 +184,14 @@ From the browser interface, you can adjust things like:
 - Notes
 - Nickname
 - Alert behavior
+- Which widget goes in each of the four Home slots: week number, timer, rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11) or moon phase
 
 This makes it easy to personalize the device without editing the code every time.
+
+### Endpoints for scripts
+
+- `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, and the latest weather and Kp values
+- `GET /api/widget?type=moon`: draws one Home widget as a BMP image, as it would look right now. The keys are `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai` and `moon`
 
 ## 10. Firmware Updates Over WiFi (OTA)
 
@@ -186,6 +213,12 @@ The same password protects **Forget WiFi**. To change or remove it later, you ne
 
 Deskbuddy shows the progress on screen and restarts when it is done. Your settings and WiFi are kept.
 
+### Option B: upload straight from Arduino IDE
+
+1. Make sure your computer and Deskbuddy are on the same network
+2. Under **Tools > Port**, pick the network port named **deskbuddy** (it can take a minute to appear)
+3. Click **Upload** and enter your device password when asked
+
 ### Option C: install automatically when a new build appears
 
 The usage script from section 11 can also install firmware for you. Add `--firmware` with the path of a `.bin` file:
@@ -194,17 +227,13 @@ The usage script from section 11 can also install firmware for you. Add `--firmw
 python tools/deskbuddy_usage.py push --host deskbuddy.local --watch 60 --firmware firmware/deskbuddy.bin
 ```
 
+With PlatformIO, the file to use is `.pio/build/cyd/firmware.bin`.
+
 Whenever that file changes, the script uploads it to Deskbuddy and waits for it to restart. It needs the device password in the `DESKBUDDY_PASSWORD` environment variable. The first file it sees is assumed to be installed already. Each attempt is recorded in `~/.deskbuddy/firmware_status.json`, and `http://deskbuddy.local/api/info` shows which build is running.
 
 ### If an update goes wrong
 
 A new firmware has to rejoin WiFi and stay up for 30 seconds before Deskbuddy keeps it. If it crashes or restarts before then, Deskbuddy goes back to the previous firmware by itself. Until it is confirmed, `/api/info` shows `"ota_state":"pending"`. A firmware that hangs without restarting isn't caught, so unplug it once to trigger the rollback.
-
-### Option B: upload straight from Arduino IDE
-
-1. Make sure your computer and Deskbuddy are on the same network
-2. Under **Tools > Port**, pick the network port named **deskbuddy** (it can take a minute to appear)
-3. Click **Upload** and enter your device password when asked
 
 ## 11. AI Usage Widget (Claude and ChatGPT)
 
@@ -293,6 +322,10 @@ To start it automatically, create a Windows Task Scheduler task that runs at log
 - Check that the partition scheme has "OTA" in its name. If the board was first flashed with a scheme without OTA, upload once more by USB with the right scheme
 - "Not enough space" means the firmware is bigger than the app partition. Use **Minimal SPIFFS (1.9MB APP with OTA)**
 - If **deskbuddy.local** does not resolve, use the IP address from the Status page instead
+
+### PlatformIO says "MSys/Mingw is not supported"
+
+- The ESP32 tool installer doesn't run in Git Bash. Run `pio run` from PowerShell, Command Prompt or VS Code instead
 
 ### Time or weather does not update
 

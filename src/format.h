@@ -1,0 +1,40 @@
+// Text helpers: formatting time, weather values and status text for the screen and web page.
+#pragma once
+
+int ymdFromLocal(time_t t);
+int minutesFromLocalEpoch(time_t t);
+int minutesNowLocal();
+String wifiStatusText();
+String signalText();
+String ipText();
+bool useUsRegionFormat();
+bool use12HourClock();
+String formatClockParts(const struct tm& tmValue, bool withSeconds);
+String formatDateParts(const struct tm& tmValue);
+String formatMinuteOfDay(int minOfDay);
+String tempText();
+String formatDisplayTemp(float value);
+String tempRangeText();
+String rainText();
+String windText();
+String windDirectionText();
+String kpText();
+String kpLevelText();
+String uvText();
+String uvLevelText();
+uint16_t statusColor();
+String uptimeText();
+String nextSunLabel();
+String nextSunTimeText();
+String htmlEscape(const String& s);
+String cssColorFrom565(uint16_t color);
+String accentPreviewCss(const String& key);
+String themePreviewCss(const String& key);
+String formatTimerClock(unsigned long totalSec);
+String focusHintText();
+String formatElapsedText(unsigned long totalSec);
+String lastSyncText();
+String weekNumberText();
+String timerDoneCountdownText();
+String homeTitleText();
+uint32_t textHash(const String& s);

@@ -1,2 +1,5 @@
 firmware/
 __pycache__/
+.pio/
+.vscode/
+build/
