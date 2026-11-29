@@ -223,7 +223,7 @@ void handleUsagePost() {
 
   usageRowCount = count;
   usageReceivedMs = millis();
-  clearHomeSlotCaches();
+  clearWidgetCaches();
 
   char reply[40];
   snprintf(reply, sizeof(reply), "{\"ok\":true,\"rows\":%d}", count);
@@ -274,6 +274,36 @@ void handleInfoGet() {
   data["sunrise"] = formatMinuteOfDay(sunriseMin);
   data["sunset"] = formatMinuteOfDay(sunsetMin);
   data["last_sync"] = (long long)lastSyncTime;
+
+  PrinterStatus printer = printerSnapshot();
+  JsonObject p = doc["printer"].to<JsonObject>();
+  p["configured"] = printer.configured;
+  p["connected"] = printer.connected;
+  if (printer.problem[0]) p["problem"] = printer.problem;
+  if (printer.hasData) {
+    p["state"] = printer.state;
+    p["percent"] = printer.percent;
+    p["remaining_min"] = printer.remainingMin;
+  }
+
+  PveStatus pve = pveSnapshot();
+  JsonObject x = doc["proxmox"].to<JsonObject>();
+  x["configured"] = pve.configured;
+  x["ok"] = pve.ok;
+  if (pve.problem[0]) x["problem"] = pve.problem;
+  if (pve.hasData) {
+    x["node"] = pve.node;
+    x["cpu_pct"] = lroundf(pve.cpu * 100.0f);
+    x["guests_running"] = pve.guestsRunning;
+    x["guests_total"] = pve.guestsTotal;
+  }
+
+  JsonObject scr = doc["screens"].to<JsonObject>();
+  scr["current"] = currentScreen;
+  JsonArray list = scr["layout"].to<JsonArray>();
+  for (int i = 0; i < SCREEN_COUNT; i++) {
+    if (screenHasWidgets(i)) list.add(screenTitle(i) + ": " + screenCellsToText(screens[i]));
+  }
   sendJson(doc);
 }
 
@@ -321,8 +351,12 @@ void sendSpriteAsBmp(TFT_eSprite& spr) {
 // board can't be read back, so this is the way to see a widget remotely.)
 void handleWidgetPreview() {
   HomeWidgetType type = homeWidgetFromKey(server.arg("type"));
+  if (type == HOME_WIDGET_NONE) {
+    server.send(404, "text/plain", "Unknown widget type");
+    return;
+  }
   int x, y, w, h;
-  getHomeSlotRect(0, x, y, w, h);
+  getCellRect(0, isWideWidget(type), x, y, w, h);
 
   previewClient = server.client();
   spriteCaptureHook = sendSpriteAsBmp;

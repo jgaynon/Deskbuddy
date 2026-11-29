@@ -3,35 +3,6 @@
 
 namespace {
 
-// Downloads url and parses the JSON straight from the connection, so the
-// response body is never copied into a String first.
-bool getJson(const char* url, JsonDocument& doc) {
-  if (WiFi.status() != WL_CONNECTED) return false;
-
-  WiFiClientSecure client;
-  client.setInsecure();  // public, read-only data; the device has no certificate store
-
-  HTTPClient http;
-  http.useHTTP10(true);  // HTTP/1.0 means no chunked encoding, so the stream is plain JSON
-  http.setTimeout(8000);
-  if (!http.begin(client, url)) return false;
-
-  int code = http.GET();
-  if (code != HTTP_CODE_OK) {
-    Serial.printf("GET %s -> HTTP %d\n", url, code);
-    http.end();
-    return false;
-  }
-
-  DeserializationError err = deserializeJson(doc, http.getStream());
-  http.end();
-  if (err) {
-    Serial.printf("GET %s -> bad JSON: %s\n", url, err.c_str());
-    return false;
-  }
-  return true;
-}
-
 // Reads a Kp value from one entry of the NOAA feed: either an object such as
 // {"time_tag":"...","Kp":2.33} or a row such as ["2024-05-10 00:00","2.33",...].
 bool kpFromEntry(JsonVariantConst entry, float& out) {
@@ -90,7 +61,7 @@ bool fetchWeather() {
            LAT, LNG);
 
   JsonDocument doc;
-  if (!getJson(url, doc)) return false;
+  if (httpGetJson(url, doc) != HTTP_CODE_OK) return false;
 
   JsonObjectConst current = doc["current"];
   JsonObjectConst daily = doc["daily"];
@@ -127,7 +98,9 @@ void ensureWeather() {
 
 bool fetchKpIndex() {
   JsonDocument doc;
-  if (!getJson("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", doc)) return false;
+  if (httpGetJson("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", doc) != HTTP_CODE_OK) {
+    return false;
+  }
 
   float kp;
   if (!parseKpFeed(doc.as<JsonVariantConst>(), kp)) {

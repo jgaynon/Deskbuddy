@@ -13,8 +13,16 @@ void waitForNtpTime() {
   }
 }
 
+// Shows a pending "print finished/failed" pop-up from the fetch task.
+void showPendingAlerts() {
+  char title[sizeof(alertTitle)];
+  char detail[sizeof(alertDetail)];
+  if (takePrinterAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
+}
+
 void setup() {
   Serial.begin(115200);
+  dataMutex = xSemaphoreCreateMutex();
 
   pinMode(BACKLIGHT_PIN, OUTPUT);
   analogWrite(BACKLIGHT_PIN, BL_FULL);
@@ -49,10 +57,9 @@ void setup() {
   configTzTime(timezonePosixByKey(timezoneKey),
                "pool.ntp.org", "time.google.com", "time.cloudflare.com");
   waitForNtpTime();
-  ensureWeather();
-  ensureKpIndex();
 
   setupWebServer();
+  startBackgroundFetcher();  // weather, Kp, Proxmox and the printer, off the UI thread
 
   pageDirty = true;
   dataDirty = true;
@@ -62,7 +69,7 @@ void setup() {
   updateCurrentPageDynamic();
 
   lastClockTick = millis();
-  lastDataTick = millis();
+  lastScreenChangeMs = millis();
 }
 
 void loop() {
@@ -71,7 +78,9 @@ void loop() {
   updateWiFiConnectionState();
   confirmOtaImageWhenHealthy();
   updateFocusTimerState();
-  updateTimerDoneDialogState();
+  updateAlertDialogState();
+  showPendingAlerts();
+  updateScreenRotation();
   handleAutoSleep();
 
   int tx = 0, ty = 0;
@@ -90,7 +99,7 @@ void loop() {
       return;
     }
 
-    if (handleTimerDoneDialogTouch(tx, ty)) {
+    if (handleAlertTouch(tx, ty)) {
       return;
     }
 
@@ -112,12 +121,6 @@ void loop() {
         }
       }
     }
-  }
-
-  if (millis() - lastDataTick >= DATA_TICK_MS) {
-    lastDataTick = millis();
-    ensureWeather();
-    ensureKpIndex();
   }
 
   if (pageDirty || lastDrawnPage != currentPage) {

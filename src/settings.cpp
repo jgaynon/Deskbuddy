@@ -1,60 +1,191 @@
 // Settings: themes, text colours, time zones, the widget catalogue, loading from flash.
 #include "app.h"
 
-const char* homeWidgetKey(HomeWidgetType type) {
-  switch (type) {
-    case HOME_WIDGET_WEEK:    return "week";
-    case HOME_WIDGET_TIMER:   return "timer";
-    case HOME_WIDGET_RAIN:    return "rain";
-    case HOME_WIDGET_OUTDOOR: return "outdoor";
-    case HOME_WIDGET_KP:      return "kp";
-    case HOME_WIDGET_UV:      return "uv";
-    case HOME_WIDGET_WIND:    return "wind";
-    case HOME_WIDGET_SUN:     return "sun";
-    case HOME_WIDGET_AI:      return "ai";
-    case HOME_WIDGET_MOON:    return "moon";
-    default:                  return "week";
+// Every widget that can be placed on a screen. "key" is what is stored in
+// flash and used by the settings page and /api/widget.
+const WidgetInfo WIDGET_CATALOG[] = {
+  {HOME_WIDGET_NONE,         "none",        "Empty",                    false},
+  {HOME_WIDGET_CLOCK,        "clock",       "Clock (full width)",       true},
+  {HOME_WIDGET_WEEK,         "week",        "Week",                     false},
+  {HOME_WIDGET_TIMER,        "timer",       "Timer",                    false},
+  {HOME_WIDGET_RAIN,         "rain",        "Rain",                     false},
+  {HOME_WIDGET_OUTDOOR,      "outdoor",     "Outdoor",                  false},
+  {HOME_WIDGET_KP,           "kp",          "KP index",                 false},
+  {HOME_WIDGET_UV,           "uv",          "UV index",                 false},
+  {HOME_WIDGET_WIND,         "wind",        "Wind",                     false},
+  {HOME_WIDGET_SUN,          "sun",         "Sun event",                false},
+  {HOME_WIDGET_AI,           "ai",          "AI usage",                 false},
+  {HOME_WIDGET_MOON,         "moon",        "Moon phase",               false},
+  {HOME_WIDGET_PRINTER,      "printer",     "3D printer",               false},
+  {HOME_WIDGET_PRINTER_WIDE, "printerwide", "3D printer (full width)",  true},
+  {HOME_WIDGET_PVE_NODE,     "pvenode",     "Proxmox node",             false},
+  {HOME_WIDGET_PVE_GUESTS,   "pveguests",   "Proxmox VMs/containers",   false},
+  {HOME_WIDGET_PVE_STORAGE,  "pvestorage",  "Proxmox storage",          false},
+};
+const size_t WIDGET_CATALOG_COUNT = sizeof(WIDGET_CATALOG) / sizeof(WIDGET_CATALOG[0]);
+
+const WidgetInfo& widgetInfo(HomeWidgetType type) {
+  for (const WidgetInfo& info : WIDGET_CATALOG) {
+    if (info.type == type) return info;
   }
+  return WIDGET_CATALOG[0];
 }
 
-const char* homeWidgetLabel(HomeWidgetType type) {
-  switch (type) {
-    case HOME_WIDGET_WEEK:    return "Week";
-    case HOME_WIDGET_TIMER:   return "Timer";
-    case HOME_WIDGET_RAIN:    return "Rain";
-    case HOME_WIDGET_OUTDOOR: return "Outdoor";
-    case HOME_WIDGET_KP:      return "KP index";
-    case HOME_WIDGET_UV:      return "UV index";
-    case HOME_WIDGET_WIND:    return "Wind";
-    case HOME_WIDGET_SUN:     return "Sun event";
-    case HOME_WIDGET_AI:      return "AI usage";
-    case HOME_WIDGET_MOON:    return "Moon phase";
-    default:                  return "Week";
-  }
-}
+const char* homeWidgetKey(HomeWidgetType type) { return widgetInfo(type).key; }
+const char* homeWidgetLabel(HomeWidgetType type) { return widgetInfo(type).label; }
+bool isWideWidget(HomeWidgetType type) { return widgetInfo(type).wide; }
 
 HomeWidgetType homeWidgetFromKey(const String& key) {
-  if (key == "week") return HOME_WIDGET_WEEK;
-  if (key == "timer") return HOME_WIDGET_TIMER;
-  if (key == "rain") return HOME_WIDGET_RAIN;
-  if (key == "outdoor") return HOME_WIDGET_OUTDOOR;
-  if (key == "kp") return HOME_WIDGET_KP;
-  if (key == "uv") return HOME_WIDGET_UV;
-  if (key == "wind") return HOME_WIDGET_WIND;
-  if (key == "sun") return HOME_WIDGET_SUN;
-  if (key == "ai") return HOME_WIDGET_AI;
-  if (key == "moon") return HOME_WIDGET_MOON;
-  return HOME_WIDGET_WEEK;
+  for (const WidgetInfo& info : WIDGET_CATALOG) {
+    if (key == info.key) return info.type;
+  }
+  return HOME_WIDGET_NONE;
 }
 
-const char* homeSlotLabel(int slot) {
-  switch (slot) {
-    case 0: return "Top left";
-    case 1: return "Top right";
-    case 2: return "Bottom left";
-    case 3: return "Bottom right";
-    default: return "Slot";
+// A full-width widget only goes in a row's left cell, and empties the right one.
+void normalizeScreen(ScreenConfig& screen) {
+  for (int row = 0; row < CELLS_PER_SCREEN / 2; row++) {
+    HomeWidgetType& left = screen.cells[row * 2];
+    HomeWidgetType& right = screen.cells[row * 2 + 1];
+    if (isWideWidget(right)) right = HOME_WIDGET_NONE;
+    if (isWideWidget(left)) right = HOME_WIDGET_NONE;
   }
+}
+
+bool screenHasWidgets(int index) {
+  if (index < 0 || index >= SCREEN_COUNT) return false;
+  for (HomeWidgetType type : screens[index].cells) {
+    if (type != HOME_WIDGET_NONE) return true;
+  }
+  return false;
+}
+
+String screenTitle(int index) {
+  const ScreenConfig& screen = screens[index];
+  if (screen.name[0]) return String(screen.name);
+  if (index == 0) return buddyNickname.length() > 0 ? buddyNickname : String("Deskbuddy");
+  return String("Screen ") + String(index + 1);
+}
+
+// Screens are stored as "clock,none,week,timer,rain,outdoor" (key "scrN") and
+// a name (key "scrNn").
+String screenCellsToText(const ScreenConfig& screen) {
+  String text;
+  for (int i = 0; i < CELLS_PER_SCREEN; i++) {
+    if (i) text += ",";
+    text += homeWidgetKey(screen.cells[i]);
+  }
+  return text;
+}
+
+void screenCellsFromText(ScreenConfig& screen, const String& text) {
+  int start = 0;
+  for (int i = 0; i < CELLS_PER_SCREEN; i++) {
+    int comma = text.indexOf(',', start);
+    String key = comma < 0 ? text.substring(start) : text.substring(start, comma);
+    screen.cells[i] = homeWidgetFromKey(key);
+    start = comma < 0 ? text.length() : comma + 1;
+  }
+  normalizeScreen(screen);
+}
+
+void saveScreen(int index) {
+  char key[8];
+  snprintf(key, sizeof(key), "scr%d", index);
+  prefs.putString(key, screenCellsToText(screens[index]));
+  snprintf(key, sizeof(key), "scr%dn", index);
+  prefs.putString(key, screens[index].name);
+}
+
+namespace {
+
+void setScreen(int index, const char* name, std::initializer_list<HomeWidgetType> cells) {
+  ScreenConfig& screen = screens[index];
+  strlcpy(screen.name, name, sizeof(screen.name));
+  int i = 0;
+  for (HomeWidgetType type : cells) {
+    if (i < CELLS_PER_SCREEN) screen.cells[i++] = type;
+  }
+  while (i < CELLS_PER_SCREEN) screen.cells[i++] = HOME_WIDGET_NONE;
+}
+
+// First boot with screens: build them from the old fixed Home layout (clock +
+// four chosen widgets) and the old Weather page.
+void migrateOldLayout() {
+  HomeWidgetType oldSlots[4] = {HOME_WIDGET_WEEK, HOME_WIDGET_TIMER, HOME_WIDGET_RAIN, HOME_WIDGET_OUTDOOR};
+  for (int i = 0; i < 4; i++) {
+    char key[12];
+    snprintf(key, sizeof(key), "homeSlot%d", i);
+    if (prefs.isKey(key)) {
+      HomeWidgetType type = homeWidgetFromKey(prefs.getString(key, ""));
+      if (type != HOME_WIDGET_NONE) oldSlots[i] = type;
+    }
+  }
+  setScreen(0, "", {HOME_WIDGET_CLOCK, HOME_WIDGET_NONE, oldSlots[0], oldSlots[1], oldSlots[2], oldSlots[3]});
+  setScreen(1, "Weather", {HOME_WIDGET_OUTDOOR, HOME_WIDGET_RAIN, HOME_WIDGET_UV, HOME_WIDGET_WIND,
+                           HOME_WIDGET_SUN, HOME_WIDGET_KP});
+  setScreen(2, "", {});
+  setScreen(3, "", {});
+  for (int i = 0; i < SCREEN_COUNT; i++) saveScreen(i);
+}
+
+void loadString(const char* key, char* out, size_t size) {
+  strlcpy(out, prefs.getString(key, "").c_str(), size);
+}
+
+}  // namespace
+
+void loadScreens() {
+  if (!prefs.isKey("scr0")) {
+    migrateOldLayout();
+    return;
+  }
+  for (int i = 0; i < SCREEN_COUNT; i++) {
+    char key[8];
+    snprintf(key, sizeof(key), "scr%d", i);
+    screenCellsFromText(screens[i], prefs.getString(key, ""));
+    snprintf(key, sizeof(key), "scr%dn", i);
+    loadString(key, screens[i].name, sizeof(screens[i].name));
+  }
+}
+
+void loadIntegrations() {
+  IntegrationConfig cfg = {};
+  loadString("pveHost", cfg.pveHost, sizeof(cfg.pveHost));
+  loadString("pveNode", cfg.pveNode, sizeof(cfg.pveNode));
+  loadString("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId));
+  loadString("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret));
+  loadString("bblHost", cfg.bblHost, sizeof(cfg.bblHost));
+  loadString("bblSerial", cfg.bblSerial, sizeof(cfg.bblSerial));
+  loadString("bblCode", cfg.bblCode, sizeof(cfg.bblCode));
+  lockData();
+  integrations = cfg;
+  unlockData();
+}
+
+void saveIntegrations(const IntegrationConfig& cfg) {
+  prefs.putString("pveHost", cfg.pveHost);
+  prefs.putString("pveNode", cfg.pveNode);
+  prefs.putString("pveTokId", cfg.pveTokenId);
+  prefs.putString("pveSecret", cfg.pveSecret);
+  prefs.putString("bblHost", cfg.bblHost);
+  prefs.putString("bblSerial", cfg.bblSerial);
+  prefs.putString("bblCode", cfg.bblCode);
+}
+
+IntegrationConfig integrationsSnapshot() {
+  lockData();
+  IntegrationConfig cfg = integrations;
+  unlockData();
+  return cfg;
+}
+
+void lockData() {
+  if (dataMutex) xSemaphoreTake(dataMutex, portMAX_DELAY);
+}
+
+void unlockData() {
+  if (dataMutex) xSemaphoreGive(dataMutex);
 }
 
 const char* timezonePosixByKey(const String& key) {
@@ -274,10 +405,9 @@ void loadStoredSettings() {
   wifiEnabled      = prefs.getBool("wifiEnabled", true);
   devicePassword   = prefs.getString("devPass", "");
 
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    String key = String("homeSlot") + String(i);
-    homeWidgetSlots[i] = homeWidgetFromKey(prefs.getString(key.c_str(), homeWidgetKey(homeWidgetSlots[i])));
-  }
+  screenRotateSec  = prefs.getInt("rotSec", 0);
+  loadScreens();
+  loadIntegrations();
 
   for (int i = 0; i < 6; i++) {
     String key = String("timer") + String(i);

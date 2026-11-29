@@ -286,18 +286,15 @@ String weekNumberText() {
   return String(buf);
 }
 
-String timerDoneCountdownText() {
-  if (!timerDoneDialogOpen) return "";
+String alertCountdownText() {
+  if (!alertDialogOpen) return "";
 
-  unsigned long elapsedMs = millis() - timerDoneDialogStartedMs;
-  unsigned long remainingMs = (elapsedMs >= TIMER_DONE_DIALOG_MS) ? 0 : (TIMER_DONE_DIALOG_MS - elapsedMs);
+  unsigned long elapsedMs = millis() - alertDialogStartedMs;
+  unsigned long remainingMs = (elapsedMs >= ALERT_DIALOG_MS) ? 0 : (ALERT_DIALOG_MS - elapsedMs);
   unsigned long remainingSec = (remainingMs + 999UL) / 1000UL;
   return String("Auto close in ") + String(remainingSec) + "s";
 }
 
-String homeTitleText() {
-  return buddyNickname.length() > 0 ? buddyNickname : "Deskbuddy";
-}
 
 // FNV-1a hash of a string. The draw caches store this instead of a copy of the
 // text, so they don't keep dozens of heap strings alive.

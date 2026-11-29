@@ -9,16 +9,16 @@ void resetFocusTimer() {
   focusTimerRunning = false;
   focusTimerFinished = false;
   focusMenuOpen = false;
-  timerDoneDialogOpen = false;
+  alertDialogOpen = false;
   focusEndMs = 0;
   focusDurationSec = 0;
   focusRemainingSec = 0;
   cacheFocusTimer = 0;
-  clearHomeSlotCaches();
+  clearWidgetCaches();
   cacheTimerMenu = 0;
-  cacheTimerDone = 0;
-  cacheTimerDoneCountdown = 0;
-  cacheTimerDoneFlash = 0;
+  cacheAlert = 0;
+  cacheAlertCountdown = 0;
+  cacheAlertFlash = 0;
 }
 
 void startFocusTimer(unsigned long minutes) {
@@ -28,32 +28,40 @@ void startFocusTimer(unsigned long minutes) {
   focusTimerRunning = true;
   focusTimerFinished = false;
   focusMenuOpen = false;
-  timerDoneDialogOpen = false;
+  alertDialogOpen = false;
   cacheFocusTimer = 0;
-  clearHomeSlotCaches();
+  clearWidgetCaches();
   cacheTimerMenu = 0;
-  cacheTimerDone = 0;
-  cacheTimerDoneCountdown = 0;
-  cacheTimerDoneFlash = 0;
+  cacheAlert = 0;
+  cacheAlertCountdown = 0;
+  cacheAlertFlash = 0;
 }
 
-void dismissTimerDoneDialog() {
-  if (!timerDoneDialogOpen) return;
-  timerDoneDialogOpen = false;
-  timerDoneDialogStartedMs = 0;
-  cacheTimerDone = 0;
-  cacheTimerDoneCountdown = 0;
-  cacheTimerDoneFlash = 0;
+void dismissAlertDialog() {
+  if (!alertDialogOpen) return;
+  alertDialogOpen = false;
+  alertDialogStartedMs = 0;
+  cacheAlert = 0;
+  cacheAlertCountdown = 0;
+  cacheAlertFlash = 0;
   if (!sleepDimmed && !sleepOff) setBacklight(BL_FULL);
   pageDirty = true;
 }
 
-void openTimerDoneDialog() {
-  timerDoneDialogOpen = true;
-  timerDoneDialogStartedMs = millis();
-  cacheTimerDone = 0;
-  cacheTimerDoneCountdown = 0;
+// Full-screen pop-up (timer done, print finished...). Closes on a tap or after
+// ALERT_DIALOG_MS.
+void openAlertDialog(const char* title, const char* detail) {
+  strlcpy(alertTitle, title, sizeof(alertTitle));
+  strlcpy(alertDetail, detail, sizeof(alertDetail));
+  alertDialogOpen = true;
+  alertDialogStartedMs = millis();
+  cacheAlert = 0;
+  cacheAlertCountdown = 0;
   wakeDisplay();
+}
+
+void openTimerDoneDialog() {
+  openAlertDialog("Timer complete", formatElapsedText(focusDurationSec).c_str());
 }
 
 void updateFocusTimerState() {
@@ -66,7 +74,7 @@ void updateFocusTimerState() {
     focusTimerFinished = true;
     focusMenuOpen = false;
     cacheFocusTimer = 0;
-    clearHomeSlotCaches();
+    clearWidgetCaches();
     cacheTimerMenu = 0;
     openTimerDoneDialog();
     return;
@@ -77,13 +85,13 @@ void updateFocusTimerState() {
   if (nextRemainingSec != focusRemainingSec) {
     focusRemainingSec = nextRemainingSec;
     cacheFocusTimer = 0;
-    clearHomeSlotCaches();
+    clearWidgetCaches();
   }
 }
 
-void updateTimerDoneDialogState() {
-  if (!timerDoneDialogOpen) return;
-  if (millis() - timerDoneDialogStartedMs >= TIMER_DONE_DIALOG_MS) {
-    dismissTimerDoneDialog();
+void updateAlertDialogState() {
+  if (!alertDialogOpen) return;
+  if (millis() - alertDialogStartedMs >= ALERT_DIALOG_MS) {
+    dismissAlertDialog();
   }
 }

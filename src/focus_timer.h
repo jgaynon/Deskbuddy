@@ -4,7 +4,8 @@
 int sanitizeTimerMinutes(int value);
 void resetFocusTimer();
 void startFocusTimer(unsigned long minutes);
-void dismissTimerDoneDialog();
+void dismissAlertDialog();
+void openAlertDialog(const char* title, const char* detail);
 void openTimerDoneDialog();
 void updateFocusTimerState();
-void updateTimerDoneDialogState();
+void updateAlertDialogState();

@@ -80,10 +80,10 @@ constexpr int TIMER_MENU_X = 20;
 constexpr int TIMER_MENU_Y = 68;
 constexpr int TIMER_MENU_W = 200;
 constexpr int TIMER_MENU_H = 194;
-constexpr int TIMER_DONE_X = 26;
-constexpr int TIMER_DONE_Y = 92;
-constexpr int TIMER_DONE_W = 188;
-constexpr int TIMER_DONE_H = 108;
+constexpr int ALERT_X = 26;
+constexpr int ALERT_Y = 92;
+constexpr int ALERT_W = 188;
+constexpr int ALERT_H = 108;
 constexpr int PAGE_ROW1_Y = 42;
 constexpr int PAGE_ROW2_Y = 120;
 constexpr int PAGE_ROW3_Y = 198;
@@ -93,23 +93,26 @@ constexpr int PAGE_WIDGET_H = HOME_WIDGET_H;
 // Timings
 // ---------------------------------------------------------------------------
 constexpr unsigned long CLOCK_TICK_MS = 1000;
-constexpr unsigned long DATA_TICK_MS  = 30UL * 1000UL;
-constexpr unsigned long TIMER_DONE_DIALOG_MS = 60UL * 1000UL;
+constexpr unsigned long ALERT_DIALOG_MS = 60UL * 1000UL;
+constexpr uint32_t PROXMOX_INTERVAL_SEC = 30;
 constexpr uint32_t WEATHER_INTERVAL_SEC = 10 * 60;
 constexpr uint32_t KP_INTERVAL_SEC = 10 * 60;
 
 // ---------------------------------------------------------------------------
 // Shared types
 // ---------------------------------------------------------------------------
+// The pages behind the nav bar buttons, in button order.
 enum Page {
-  PAGE_HOME = 0,
-  PAGE_WEATHER = 1,
-  PAGE_NOTES = 2,
-  PAGE_STATUS = 3
+  PAGE_HOME = 0,  // the widget screens
+  PAGE_NOTES = 1,
+  PAGE_STATUS = 2
 };
+constexpr int NAV_BUTTON_COUNT = 3;
 
 enum HomeWidgetType {
-  HOME_WIDGET_WEEK = 0,
+  HOME_WIDGET_NONE = 0,
+  HOME_WIDGET_CLOCK,        // full width
+  HOME_WIDGET_WEEK,
   HOME_WIDGET_TIMER,
   HOME_WIDGET_RAIN,
   HOME_WIDGET_OUTDOOR,
@@ -118,10 +121,35 @@ enum HomeWidgetType {
   HOME_WIDGET_WIND,
   HOME_WIDGET_SUN,
   HOME_WIDGET_AI,
-  HOME_WIDGET_MOON
+  HOME_WIDGET_MOON,
+  HOME_WIDGET_PRINTER,
+  HOME_WIDGET_PRINTER_WIDE, // full width
+  HOME_WIDGET_PVE_NODE,
+  HOME_WIDGET_PVE_GUESTS,
+  HOME_WIDGET_PVE_STORAGE
 };
 
-constexpr int HOME_SLOT_COUNT = 4;
+// Widget screens: each has 3 rows of 2 cells. A full-width widget in a row's
+// left cell takes the whole row (the right cell is then ignored).
+constexpr int SCREEN_COUNT = 4;
+constexpr int CELLS_PER_SCREEN = 6;
+constexpr int SCREEN_ROW_GAP = 78;  // PAGE_ROW1_Y, PAGE_ROW2_Y, PAGE_ROW3_Y
+struct ScreenConfig {
+  char name[17];  // shown in the top bar; empty = default name
+  HomeWidgetType cells[CELLS_PER_SCREEN];
+};
+
+// Connections to other devices on the network. Secrets never leave the device:
+// the settings page only shows whether they are set.
+struct IntegrationConfig {
+  char pveHost[64];     // Proxmox VE, e.g. 192.168.1.10 or pve.lan:8006
+  char pveNode[32];     // optional; empty = first node
+  char pveTokenId[64];  // e.g. root@pam!deskbuddy
+  char pveSecret[64];   // the token's UUID
+  char bblHost[40];     // Bambu Lab printer IP address
+  char bblSerial[24];
+  char bblCode[16];     // LAN access code (shown on the printer)
+};
 
 // AI usage (pushed from a PC script to POST /api/usage). Each row is one
 // service. percent is the main window (e.g. 5 hours), percent2 an optional

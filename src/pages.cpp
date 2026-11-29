@@ -1,4 +1,4 @@
-// Pages (Home, Weather, Notes, Status), overlays, touch handling and navigation.
+// Pages (widget screens, Notes, Status), pop-ups, touch handling and navigation.
 #include "app.h"
 
 void drawFocusMenuOverlay(bool force) {
@@ -55,70 +55,119 @@ void drawFocusMenuOverlay(bool force) {
   }
 }
 
-void drawTimerDoneOverlay(bool force) {
-  if (!timerDoneDialogOpen) return;
+void drawAlertOverlay(bool force) {
+  if (!alertDialogOpen) return;
 
-  String elapsed = formatElapsedText(focusDurationSec);
-  String countdown = timerDoneCountdownText();
+  String countdown = alertCountdownText();
   bool flashOn = flashModeEnabled && ((millis() / 300UL) % 2UL == 0);
   setBacklight(flashModeEnabled ? (flashOn ? FLASH_BL_HIGH : FLASH_BL_LOW) : BL_FULL);
-  String combined = elapsed + "|" + String(COL_PANEL_ALT) + "|" + String(COL_ACCENT) + "|" + String(COL_TEXT);
+  String combined = String(alertTitle) + "|" + alertDetail + "|" + String(COL_PANEL_ALT) + "|" +
+                    String(COL_ACCENT) + "|" + String(COL_TEXT);
   String flashKey = String(flashOn ? 1 : 0);
-  if (force || textHash(combined) != cacheTimerDone || textHash(flashKey) != cacheTimerDoneFlash) {
-    cacheTimerDone = textHash(combined);
-    cacheTimerDoneFlash = textHash(flashKey);
-    cacheTimerDoneCountdown = 0;
+  if (force || textHash(combined) != cacheAlert || textHash(flashKey) != cacheAlertFlash) {
+    cacheAlert = textHash(combined);
+    cacheAlertFlash = textHash(flashKey);
+    cacheAlertCountdown = 0;
 
     uint16_t backdrop = flashOn ? COL_ACCENT : COL_BG;
     uint16_t panelBorder = flashOn ? TFT_WHITE : COL_ACCENT;
     tft.fillRect(0, 0, SCREEN_W, SCREEN_H, backdrop);
-    tft.fillRoundRect(TIMER_DONE_X, TIMER_DONE_Y, TIMER_DONE_W, TIMER_DONE_H, 12, COL_PANEL_ALT);
-    tft.drawRoundRect(TIMER_DONE_X, TIMER_DONE_Y, TIMER_DONE_W, TIMER_DONE_H, 12, panelBorder);
+    tft.fillRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 12, COL_PANEL_ALT);
+    tft.drawRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 12, panelBorder);
+
+    String detail = alertDetail;
+    while (detail.length() > 1 && tft.textWidth(detail, 2) > ALERT_W - 20) detail.remove(detail.length() - 1);
 
     tft.setTextColor(COL_TEXT, COL_PANEL_ALT);
-    tft.drawCentreString("Timer complete", TIMER_DONE_X + TIMER_DONE_W / 2, TIMER_DONE_Y + 14, 2);
+    tft.drawCentreString(alertTitle, ALERT_X + ALERT_W / 2, ALERT_Y + 14, 2);
     tft.setTextColor(COL_ACCENT, COL_PANEL_ALT);
-    tft.drawCentreString(elapsed, TIMER_DONE_X + TIMER_DONE_W / 2, TIMER_DONE_Y + 42, 2);
+    tft.drawCentreString(detail, ALERT_X + ALERT_W / 2, ALERT_Y + 42, 2);
     tft.setTextColor(COL_DIM, COL_PANEL_ALT);
-    tft.drawCentreString("Tap anywhere to acknowledge", TIMER_DONE_X + TIMER_DONE_W / 2, TIMER_DONE_Y + 68, 1);
+    tft.drawCentreString("Tap anywhere to acknowledge", ALERT_X + ALERT_W / 2, ALERT_Y + 68, 1);
   }
 
-  if (force || textHash(countdown) != cacheTimerDoneCountdown) {
-    cacheTimerDoneCountdown = textHash(countdown);
-    tft.fillRect(TIMER_DONE_X + 28, TIMER_DONE_Y + 82, TIMER_DONE_W - 56, 12, COL_PANEL_ALT);
+  if (force || textHash(countdown) != cacheAlertCountdown) {
+    cacheAlertCountdown = textHash(countdown);
+    tft.fillRect(ALERT_X + 28, ALERT_Y + 82, ALERT_W - 56, 12, COL_PANEL_ALT);
     tft.setTextColor(COL_DIM, COL_PANEL_ALT);
-    tft.drawCentreString(countdown.c_str(), TIMER_DONE_X + TIMER_DONE_W / 2, TIMER_DONE_Y + 82, 1);
+    tft.drawCentreString(countdown.c_str(), ALERT_X + ALERT_W / 2, ALERT_Y + 82, 1);
   }
 }
 
 // =========================================================
-// PAGES
+// WIDGET SCREENS (the Home page)
 // =========================================================
-void drawHomePageFull() {
-  tft.fillScreen(COL_BG);
-  drawTopBar(homeTitleText());
-  drawNavBar();
-
-  cacheClock = 0;
-  cacheFocusTimer = 0;
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    cacheHomeSlots[i] = 0;
+int activeScreenCount() {
+  int count = 0;
+  for (int i = 0; i < SCREEN_COUNT; i++) {
+    if (i == 0 || screenHasWidgets(i)) count++;
   }
+  return count;
+}
+
+// Small dots between the widgets and the nav bar: one per screen, the current one filled.
+void drawScreenDots() {
+  int count = activeScreenCount();
+  if (count < 2) return;
+  const int spacing = 12;
+  int x = SCREEN_W / 2 - (count - 1) * spacing / 2;
+  const int y = PAGE_ROW3_Y + HOME_WIDGET_H + 4;
+  for (int i = 0; i < SCREEN_COUNT; i++) {
+    if (i != 0 && !screenHasWidgets(i)) continue;
+    if (i == currentScreen) tft.fillCircle(x, y, 2, COL_ACCENT);
+    else tft.drawCircle(x, y, 2, COL_DIM);
+    x += spacing;
+  }
+}
+
+// Moves to the next screen that has widgets (screen 1 always counts).
+void nextScreen() {
+  for (int step = 1; step <= SCREEN_COUNT; step++) {
+    int candidate = (currentScreen + step) % SCREEN_COUNT;
+    if (candidate == 0 || screenHasWidgets(candidate)) {
+      if (candidate != currentScreen) {
+        currentScreen = candidate;
+        pageDirty = true;
+      }
+      break;
+    }
+  }
+  lastScreenChangeMs = millis();
+}
+
+// Auto-rotate (settings page), paused for a while after any touch.
+void updateScreenRotation() {
+  if (screenRotateSec <= 0 || currentPage != PAGE_HOME) return;
+  if (focusMenuOpen || alertDialogOpen || sleepOff) return;
+  unsigned long now = millis();
+  if (now - lastInteractionMs < 30000UL) return;
+  if (now - lastScreenChangeMs < (unsigned long)screenRotateSec * 1000UL) return;
+  nextScreen();
+}
+
+void drawHomePageFull() {
+  if (currentScreen < 0 || currentScreen >= SCREEN_COUNT || (currentScreen != 0 && !screenHasWidgets(currentScreen))) {
+    currentScreen = 0;
+  }
+  tft.fillScreen(COL_BG);
+  drawTopBar(screenTitle(currentScreen));
+  drawNavBar();
+  drawScreenDots();
+
+  cacheFocusTimer = 0;
+  clearWidgetCaches();
 
   pageDirty = false;
   lastDrawnPage = PAGE_HOME;
 
-  drawClockCardSprite(true);
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    drawHomeSlotWidget(i, true);
-  }
+  drawScreenWidgets(true);
   if (focusMenuOpen) drawFocusMenuOverlay(true);
-  if (timerDoneDialogOpen) drawTimerDoneOverlay(true);
+  if (alertDialogOpen) drawAlertOverlay(true);
 }
 
 void updateHomeDynamic() {
-  if (timerDoneDialogOpen) {
-    drawTimerDoneOverlay(false);
+  if (alertDialogOpen) {
+    drawAlertOverlay(false);
     return;
   }
 
@@ -127,128 +176,7 @@ void updateHomeDynamic() {
     return;
   }
 
-  drawClockCardSprite(false);
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    drawHomeSlotWidget(i, false);
-  }
-}
-
-void drawWeatherPageFull() {
-  tft.fillScreen(COL_BG);
-  drawTopBar("Weather");
-  drawNavBar();
-
-  drawCard(8, PAGE_ROW1_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(124, PAGE_ROW1_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(8, PAGE_ROW2_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(124, PAGE_ROW2_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(8, PAGE_ROW3_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(124, PAGE_ROW3_Y, 108, PAGE_WIDGET_H, true);
-
-  pageDirty = false;
-  lastDrawnPage = PAGE_WEATHER;
-
-  lastTempText = 0;
-  lastRainText = 0;
-  lastUvText = 0;
-  lastUvLevelText = 0;
-  lastKpText = 0;
-  lastKpLevelText = 0;
-  lastWindText = 0;
-  lastWindDirText = 0;
-  lastNextSunLabel = 0;
-  lastNextSunTime = 0;
-}
-
-void updateWeatherDynamic() {
-  String t = tempText();
-  String tr = tempRangeText();
-  String tempCombined = t + "|" + tr;
-  if (textHash(tempCombined) != lastTempText) {
-    tft.fillRect(18, PAGE_ROW1_Y + 30, 88, 30, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("Outdoor", 18, PAGE_ROW1_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(t, 18, PAGE_ROW1_Y + 30, 4);
-    tft.setTextColor(COL_ACCENT, COL_PANEL);
-    tft.drawString(tr, 18, PAGE_ROW1_Y + 54, 1);
-    lastTempText = textHash(tempCombined);
-  }
-
-  String r = rainText();
-  if (textHash(r) != lastRainText) {
-    tft.fillRect(134, PAGE_ROW1_Y + 30, 88, 24, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("Rain", 134, PAGE_ROW1_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(r, 134, PAGE_ROW1_Y + 30, 4);
-    lastRainText = textHash(r);
-  }
-
-  String u = uvText();
-  String ul = uvLevelText();
-  if (textHash(u) != lastUvText || textHash(ul) != lastUvLevelText || dataDirty) {
-    tft.fillRect(18, PAGE_ROW2_Y + 30, 88, 30, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("UV index", 18, PAGE_ROW2_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(u, 18, PAGE_ROW2_Y + 28, 4);
-    tft.setTextColor(COL_ACCENT, COL_PANEL);
-    tft.drawString(ul, 18, PAGE_ROW2_Y + 52, 1);
-    lastUvText = textHash(u);
-    lastUvLevelText = textHash(ul);
-  }
-
-  String w = windText();
-  String wd = windDirectionText();
-  if (textHash(w) != lastWindText || textHash(wd) != lastWindDirText) {
-    tft.fillRect(134, PAGE_ROW2_Y + 30, 88, 30, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("Wind", 134, PAGE_ROW2_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(w, 134, PAGE_ROW2_Y + 28, 4);
-    tft.setTextColor(COL_ACCENT, COL_PANEL);
-    tft.drawString(wd, 134, PAGE_ROW2_Y + 52, 1);
-    lastWindText = textHash(w);
-    lastWindDirText = textHash(wd);
-  }
-
-  String nl = nextSunLabel();
-  String nt = nextSunTimeText();
-  if (textHash(nl) != lastNextSunLabel || textHash(nt) != lastNextSunTime) {
-    tft.fillRect(18, PAGE_ROW3_Y + 24, 88, 30, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString(nl, 18, PAGE_ROW3_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    if (use12HourClock()) {
-      int splitAt = nt.lastIndexOf(' ');
-      String sunMain = splitAt > 0 ? nt.substring(0, splitAt) : nt;
-      String sunSuffix = splitAt > 0 ? nt.substring(splitAt + 1) : "";
-      tft.drawString(sunMain, 18, PAGE_ROW3_Y + 26, 4);
-      if (sunSuffix.length() > 0) {
-        int suffixX = 18 + tft.textWidth(sunMain, 4) + 3;
-        tft.drawString(sunSuffix, suffixX, PAGE_ROW3_Y + 31, 2);
-      }
-    } else {
-      tft.drawString(nt, 18, PAGE_ROW3_Y + 26, 4);
-    }
-    lastNextSunLabel = textHash(nl);
-    lastNextSunTime = textHash(nt);
-  }
-
-  String k = kpText();
-  String kl = kpLevelText();
-  if (textHash(k) != lastKpText || textHash(kl) != lastKpLevelText || dataDirty) {
-    tft.fillRect(134, PAGE_ROW3_Y + 30, 88, 30, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("KP index", 134, PAGE_ROW3_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(k, 134, PAGE_ROW3_Y + 28, 4);
-    tft.setTextColor(COL_ACCENT, COL_PANEL);
-    tft.drawString(kl, 134, PAGE_ROW3_Y + 52, 1);
-    lastKpText = textHash(k);
-    lastKpLevelText = textHash(kl);
-  }
+  drawScreenWidgets(false);
 }
 
 void drawNotesPageFull() {
@@ -357,18 +285,17 @@ void updateStatusDynamic() {
 void drawCurrentPageFull() {
   switch (currentPage) {
     case PAGE_HOME:    drawHomePageFull(); break;
-    case PAGE_WEATHER: drawWeatherPageFull(); break;
     case PAGE_NOTES:   drawNotesPageFull(); break;
     case PAGE_STATUS:  drawStatusPageFull(); break;
   }
 
   if (focusMenuOpen && currentPage == PAGE_HOME) drawFocusMenuOverlay(true);
-  if (timerDoneDialogOpen) drawTimerDoneOverlay(true);
+  if (alertDialogOpen) drawAlertOverlay(true);
 }
 
 void updateCurrentPageDynamic() {
-  if (timerDoneDialogOpen) {
-    drawTimerDoneOverlay(false);
+  if (alertDialogOpen) {
+    drawAlertOverlay(false);
     return;
   }
 
@@ -379,7 +306,6 @@ void updateCurrentPageDynamic() {
 
   switch (currentPage) {
     case PAGE_HOME:    updateHomeDynamic(); break;
-    case PAGE_WEATHER: updateWeatherDynamic(); break;
     case PAGE_NOTES:   updateNotesDynamic(); break;
     case PAGE_STATUS:  updateStatusDynamic(); break;
   }
@@ -439,19 +365,27 @@ bool handleHomeTouch(int x, int y) {
 
   if (focusMenuOpen) return handleFocusMenuTouch(x, y);
 
-  for (int slot = 0; slot < HOME_SLOT_COUNT; slot++) {
-    if (homeWidgetSlots[slot] != HOME_WIDGET_TIMER) continue;
+  // The top bar (left of the sleep button) moves to the next screen.
+  if (y < TOPBAR_H) {
+    nextScreen();
+    return true;
+  }
 
-    int slotX, slotY, slotW, slotH;
-    getHomeSlotRect(slot, slotX, slotY, slotW, slotH);
+  // A Timer widget opens the timer menu.
+  const ScreenConfig& screen = screens[currentScreen];
+  for (int cell = 0; cell < CELLS_PER_SCREEN; cell++) {
+    if (screen.cells[cell] != HOME_WIDGET_TIMER) continue;
+    if (cell % 2 == 1 && isWideWidget(screen.cells[cell - 1])) continue;
 
-    if (x >= slotX && x < slotX + slotW && y >= slotY && y < slotY + slotH) {
+    int cellX, cellY, cellW, cellH;
+    getCellRect(cell, false, cellX, cellY, cellW, cellH);
+    if (x >= cellX && x < cellX + cellW && y >= cellY && y < cellY + cellH) {
       if (focusTimerFinished) {
         resetFocusTimer();
       } else {
         focusMenuOpen = true;
         cacheFocusTimer = 0;
-        clearHomeSlotCaches();
+        clearWidgetCaches();
         cacheTimerMenu = 0;
       }
       pageDirty = true;
@@ -462,11 +396,11 @@ bool handleHomeTouch(int x, int y) {
   return false;
 }
 
-bool handleTimerDoneDialogTouch(int x, int y) {
+bool handleAlertTouch(int x, int y) {
   (void)x;
   (void)y;
-  if (!timerDoneDialogOpen) return false;
-  dismissTimerDoneDialog();
+  if (!alertDialogOpen) return false;
+  dismissAlertDialog();
   return true;
 }
 
@@ -495,13 +429,16 @@ bool handleStatusTouch(int x, int y) {
 void handleNavTouch(int x, int y) {
   if (y < SCREEN_H - NAV_H) return;
 
-  int btnW = SCREEN_W / 4;
+  int btnW = SCREEN_W / NAV_BUTTON_COUNT;
   int idx = x / btnW;
-  if (idx < 0 || idx > 3) return;
+  if (idx < 0 || idx >= NAV_BUTTON_COUNT) return;
 
   Page newPage = (Page)idx;
-  if (newPage != currentPage) {
+  if (newPage == PAGE_HOME && currentPage == PAGE_HOME) {
+    nextScreen();  // Home again: next widget screen
+  } else if (newPage != currentPage) {
     currentPage = newPage;
+    lastScreenChangeMs = millis();
     pageDirty = true;
   }
 }

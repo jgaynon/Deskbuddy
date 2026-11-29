@@ -40,10 +40,10 @@ void drawNavBar() {
   tft.fillRect(0, y, SCREEN_W, NAV_H, COL_PANEL_ALT);
   tft.drawFastHLine(0, y, SCREEN_W, COL_STROKE);
 
-  const int btnW = SCREEN_W / 4;
-  const char* names[4] = {"Home", "Weather", "Notes", "Status"};
+  const int btnW = SCREEN_W / NAV_BUTTON_COUNT;
+  const char* names[NAV_BUTTON_COUNT] = {"Home", "Notes", "Status"};
 
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < NAV_BUTTON_COUNT; i++) {
     int bx = i * btnW;
     bool active = ((int)currentPage == i);
 

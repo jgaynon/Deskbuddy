@@ -252,8 +252,7 @@ void runSetupPortalNow() {
 void onWiFiConnected() {
   if (!prefs.getBool("wifiSaved", false)) prefs.putBool("wifiSaved", true);
   startNetworkServices();
-  ensureWeather();
-  ensureKpIndex();
+  requestFetchAll();
   dataDirty = true;
   pageDirty = true;
 

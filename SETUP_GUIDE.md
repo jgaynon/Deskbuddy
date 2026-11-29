@@ -40,6 +40,7 @@ Install these libraries:
 - `ArduinoJson`
 - `XPT2046_Touchscreen`
 - `WiFiManager` (by tzapu), which runs the WiFi setup portal
+- `PubSubClient` (by Nick O'Leary), for the 3D printer widget
 
 The following are normally included automatically with the ESP32 board package:
 
@@ -92,8 +93,10 @@ The code itself is in [src/](src/), one file per part of the app:
 | `app_config.h` | Pins, layout, timings and shared types |
 | `state.h` / `state.cpp` | Data shared between the parts below |
 | `settings.cpp` | Themes, time zones, the widget list, loading saved settings |
+| `fetcher.cpp` | Background task that does all the downloading, so the screen never freezes |
 | `weather.cpp` | Weather, sunrise and sunset (Open-Meteo) and the Kp index (NOAA) |
-| `widgets.cpp`, `moon.cpp` | The clock card and the Home widgets |
+| `printer.cpp`, `proxmox.cpp` | Bambu Lab printer and Proxmox VE status (section 12) |
+| `widgets.cpp`, `widgets_lab.cpp`, `moon.cpp` | The widgets and the screen layout |
 | `pages.cpp`, `display.cpp` | The four pages, pop-ups, touch handling and drawing helpers |
 | `web_settings.cpp` | The settings web page |
 | `web_api.cpp` | Firmware upload, device password and the `/api/...` endpoints |
@@ -184,14 +187,23 @@ From the browser interface, you can adjust things like:
 - Notes
 - Nickname
 - Alert behavior
-- Which widget goes in each of the four Home slots: week number, timer, rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11) or moon phase
+- The widget screens (below)
+- The printer and Proxmox connections (section 12)
 
-This makes it easy to personalize the device without editing the code every time.
+When a device password is set (section 10), saving the settings asks for it: username **admin** and the device password.
+
+### Widget screens
+
+Deskbuddy has up to four widget screens. Each has three rows, and each row holds either two widgets or one full-width widget (the clock and the wide printer widget). On a new install, screen 1 is the clock with four widgets and screen 2 is the weather.
+
+On Deskbuddy, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
+
+The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), and Proxmox node, guests and storage (section 12).
 
 ### Endpoints for scripts
 
 - `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, and the latest weather and Kp values
-- `GET /api/widget?type=moon`: draws one Home widget as a BMP image, as it would look right now. The keys are `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai` and `moon`
+- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests` and `pvestorage`
 
 ## 10. Firmware Updates Over WiFi (OTA)
 
@@ -276,7 +288,33 @@ To start it automatically, create a Windows Task Scheduler task that runs at log
 - **AI usage (old)** with dimmed values means nothing has arrived for 15 minutes: check that the push script is running
 - You can also send your own numbers: `POST /api/usage` with `{"rows":[{"label":"Name","percent":50,"percent2":20}]}`. `GET /api/usage` shows what Deskbuddy has
 
-## 12. Troubleshooting
+## 12. Printer and Proxmox Widgets
+
+Deskbuddy talks to these devices directly over your network, so it doesn't need your PC. Set them up in the web interface under **Integrations**, then add their widgets to a screen. The access code and token are stored on Deskbuddy and never shown on the page again: to change one, type the new value; to keep it, leave the field empty.
+
+### Bambu Lab 3D printer (A1, P1, X1)
+
+1. On the printer's screen, find its **IP address**, **serial number** and **LAN access code** in the settings
+2. Enter them under **Integrations > Bambu Lab printer** and save
+3. Add **3D printer** or **3D printer (full width)** to a screen
+
+The widget shows the progress, time left, layer and temperatures while printing, and Idle, Done or Failed otherwise. When a print finishes or fails, Deskbuddy shows a pop-up (and flashes the screen if **Flash screen when timer ends** is on).
+
+If the status says **Access code refused** or **Can't connect**, check the access code, then turn on **LAN Only mode** and **Developer mode** in the printer's network settings: newer printer firmware only lets other apps connect with those on. **Printer offline** means the printer is off or the IP address is wrong. Give the printer a fixed IP address in your router so it doesn't change.
+
+### Proxmox VE
+
+1. In the Proxmox web interface, go to **Datacenter > Permissions > API Tokens** and add a token, for example `deskbuddy` for `root@pam`. Copy the secret: Proxmox only shows it once
+2. Give the token read-only access: under **Datacenter > Permissions**, add an **API Token Permission** for path `/`, your token, role **PVEAuditor**
+3. Under **Integrations > Proxmox VE**, enter the address (for example `192.168.1.10:8006`), the token ID (for example `root@pam!deskbuddy`) and the secret. Leave **Node** empty unless you have more than one
+4. Add the Proxmox widgets to a screen:
+   - **Proxmox node**: CPU and RAM use, and uptime
+   - **Proxmox VMs/containers**: how many are running, out of all of them (templates aren't counted)
+   - **Proxmox storage**: the fullest storage on the node
+
+Deskbuddy checks every 30 seconds. **Token refused** means the token ID or secret is wrong; **No permission** means step 2 is missing.
+
+## 13. Troubleshooting
 
 ### The display stays black or white
 

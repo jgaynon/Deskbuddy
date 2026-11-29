@@ -35,6 +35,5 @@ String focusHintText();
 String formatElapsedText(unsigned long totalSec);
 String lastSyncText();
 String weekNumberText();
-String timerDoneCountdownText();
-String homeTitleText();
+String alertCountdownText();
 uint32_t textHash(const String& s);

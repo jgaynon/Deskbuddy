@@ -40,7 +40,9 @@ extern String clockFormatKey;   // "24" or "12" (AM/PM)
 extern String timezoneKey;
 extern String notesText;
 extern String buddyNickname;
-extern HomeWidgetType homeWidgetSlots[HOME_SLOT_COUNT];
+extern ScreenConfig screens[SCREEN_COUNT];
+extern int screenRotateSec;  // 0 = don't rotate screens automatically
+extern IntegrationConfig integrations;  // guard with dataMutex (the fetch task reads it)
 extern int timerPresetMin[6];
 extern bool flashModeEnabled;
 extern int sleepIntervalMin;
@@ -55,35 +57,25 @@ extern unsigned long usageReceivedMs;
 // Page state
 extern Page currentPage;
 extern Page lastDrawnPage;
+extern int currentScreen;
+extern unsigned long lastScreenChangeMs;
 extern unsigned long lastClockTick;
-extern unsigned long lastDataTick;
 extern bool pageDirty;
 extern bool dataDirty;
 extern bool notesDirty;
 
 // Draw caches. Each holds a hash of what was last drawn in that spot (see
 // textHash()), so a redraw only happens when the content changes. 0 = redraw.
-extern uint32_t cacheHomeSlots[HOME_SLOT_COUNT];
-extern uint32_t cacheClock;
+extern uint32_t cacheCells[CELLS_PER_SCREEN];
 extern uint32_t cacheFocusTimer;
 extern uint32_t cacheTimerMenu;
-extern uint32_t cacheTimerDone;
-extern uint32_t cacheTimerDoneCountdown;
-extern uint32_t cacheTimerDoneFlash;
+extern uint32_t cacheAlert;
+extern uint32_t cacheAlertCountdown;
+extern uint32_t cacheAlertFlash;
 extern uint32_t lastWifiText;
 extern uint32_t lastSignalText;
 extern uint32_t lastIpText;
 extern uint32_t lastUptimeText;
-extern uint32_t lastTempText;
-extern uint32_t lastRainText;
-extern uint32_t lastUvText;
-extern uint32_t lastUvLevelText;
-extern uint32_t lastKpText;
-extern uint32_t lastKpLevelText;
-extern uint32_t lastWindText;
-extern uint32_t lastWindDirText;
-extern uint32_t lastNextSunLabel;
-extern uint32_t lastNextSunTime;
 extern uint32_t lastNotesText;
 extern uint32_t lastNetworkToggleText;
 
@@ -94,8 +86,10 @@ extern bool focusTimerFinished;
 extern unsigned long focusEndMs;
 extern unsigned long focusDurationSec;
 extern unsigned long focusRemainingSec;
-extern bool timerDoneDialogOpen;
-extern unsigned long timerDoneDialogStartedMs;
+extern bool alertDialogOpen;
+extern unsigned long alertDialogStartedMs;
+extern char alertTitle[24];
+extern char alertDetail[48];
 
 // WiFi and network services
 extern bool wifiEnabled;
@@ -106,6 +100,10 @@ extern unsigned long lastWifiRetryMs;
 extern uint8_t wifiRetryCount;  // retries since the last successful connection
 extern bool otaRunning;
 extern bool mdnsRunning;
+
+// Data written by the background fetch task (fetcher.cpp). Numbers can be read
+// directly; anything with text goes through dataMutex.
+extern SemaphoreHandle_t dataMutex;
 
 // Weather, sun and Kp data (NAN / -1 = not known yet)
 extern float tempC;

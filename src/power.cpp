@@ -43,7 +43,7 @@ void toggleSleepMode() {
 }
 
 void handleAutoSleep() {
-  if (focusMenuOpen || timerDoneDialogOpen) return;
+  if (focusMenuOpen || alertDialogOpen) return;
   if (sleepIntervalMin <= 0) return;
 
   unsigned long now = millis();

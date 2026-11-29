@@ -63,6 +63,83 @@ void printSwatches(Print& page, const char* field, const String& selected,
 
 }  // namespace
 
+// Screens: a name and 3 rows per screen. A full-width widget in a row's left
+// cell takes the whole row, so the page greys out the right-hand cell then.
+void printScreensPanel(Print& page) {
+  page.print("<div class='panel' data-panel='screens'>");
+  page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Screens</h2><span class='panel-chevron'>&#9662;</span></button>");
+  page.print("<div class='panel-body'>");
+  page.print("<p>Up to four widget screens. On Deskbuddy, tap <b>Home</b> or the title bar to go to the next one. Screens with no widgets are skipped.</p>");
+  for (int s = 0; s < SCREEN_COUNT; s++) {
+    const ScreenConfig& screen = screens[s];
+    page.printf("<div class='settings-block'><span class='settings-title'>Screen %d</span>", s + 1);
+    page.printf("<div class='grid'><div style='grid-column:1 / -1;'><label class='label'>Name</label>"
+                "<input name='s%dname' maxlength='16' placeholder='%s' value='%s'></div>",
+                s, s == 0 ? "Your nickname, or Deskbuddy" : (String("Screen ") + (s + 1)).c_str(),
+                htmlEscape(screen.name).c_str());
+    const char* rowNames[3] = {"Top", "Middle", "Bottom"};
+    for (int row = 0; row < CELLS_PER_SCREEN / 2; row++) {
+      int left = row * 2;
+      page.printf("<div><label class='label'>%s left</label><select name='s%dc%d' data-pair='s%dc%d'>", rowNames[row], s, left, s, left + 1);
+      appendWidgetOptions(page, screen.cells[left], true);
+      page.printf("</select></div><div><label class='label'>%s right</label><select name='s%dc%d'>", rowNames[row], s, left + 1);
+      appendWidgetOptions(page, screen.cells[left + 1], false);
+      page.print("</select></div>");
+    }
+    page.print("</div></div>");
+  }
+  page.print("</div></div>");
+}
+
+String integrationStatusText(bool configured, bool connected, const char* problem, const String& good) {
+  if (!configured) return "Not set up";
+  if (connected) return good;
+  return problem[0] ? String(problem) : String("Connecting...");
+}
+
+void printSecretField(Print& page, const char* label, const char* name, bool isSet) {
+  page.printf("<div><label class='label'>%s</label><input type='password' name='%s' autocomplete='off' placeholder='%s'></div>",
+              label, name, isSet ? "Saved (leave empty to keep)" : "Not set");
+}
+
+// Printer and Proxmox connection details. Secrets are write-only: the page
+// never shows them, and leaving the field empty keeps the saved value.
+void printIntegrationsPanel(Print& page) {
+  IntegrationConfig cfg = integrationsSnapshot();
+  PrinterStatus printer = printerSnapshot();
+  PveStatus pve = pveSnapshot();
+
+  page.print("<div class='panel' data-panel='integrations'>");
+  page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Integrations</h2><span class='panel-chevron'>&#9662;</span></button>");
+  page.print("<div class='panel-body'>");
+  page.print("<p>Show other devices on your network as widgets. Access codes and tokens stay on Deskbuddy and are never shown here again. Clear the address to switch an integration off.</p>");
+
+  String printerGood = String("Connected") + (printer.hasData ? String(", ") + printerStateLabel(printer.state) : String(""));
+  page.print("<div class='settings-block'><span class='settings-title'>Bambu Lab printer</span>");
+  page.print("<div class='settings-desc'>For the 3D printer widgets. Works with A1, P1 and X1 printers on the same network. The serial number and the LAN access code are in the printer's settings on its screen. If Deskbuddy can't connect, turn on LAN Only mode and Developer mode on the printer.</div>");
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
+              htmlEscape(integrationStatusText(printer.configured, printer.connected, printer.problem, printerGood)).c_str());
+  page.print("<div class='grid-3'>");
+  page.printf("<div><label class='label'>IP address</label><input name='bblHost' placeholder='192.168.1.50' value='%s'></div>", htmlEscape(cfg.bblHost).c_str());
+  page.printf("<div><label class='label'>Serial number</label><input name='bblSerial' value='%s'></div>", htmlEscape(cfg.bblSerial).c_str());
+  printSecretField(page, "LAN access code", "bblCode", cfg.bblCode[0] != 0);
+  page.print("</div></div>");
+
+  String pveGood = String("Connected") + (pve.hasData ? String(", node ") + pve.node : String(""));
+  page.print("<div class='settings-block'><span class='settings-title'>Proxmox VE</span>");
+  page.print("<div class='settings-desc'>For the Proxmox widgets. In Proxmox, create an API token under Datacenter &gt; Permissions &gt; API Tokens, and give it read-only access: the <b>PVEAuditor</b> role on <b>/</b>. Leave Node empty to use the first one.</div>");
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
+              htmlEscape(integrationStatusText(pve.configured, pve.ok, pve.problem, pveGood)).c_str());
+  page.print("<div class='grid'>");
+  page.printf("<div><label class='label'>Address</label><input name='pveHost' placeholder='192.168.1.10:8006' value='%s'></div>", htmlEscape(cfg.pveHost).c_str());
+  page.printf("<div><label class='label'>Node</label><input name='pveNode' placeholder='pve' value='%s'></div>", htmlEscape(cfg.pveNode).c_str());
+  page.printf("<div><label class='label'>Token ID</label><input name='pveTokId' placeholder='root@pam!deskbuddy' value='%s'></div>", htmlEscape(cfg.pveTokenId).c_str());
+  printSecretField(page, "Token secret", "pveSecret", cfg.pveSecret[0] != 0);
+  page.print("</div></div>");
+
+  page.print("</div></div>");
+}
+
 void handleRoot() {
   String accent = prefs.getString("accent", "cyan");
   String bg     = prefs.getString("bg", "slate");
@@ -72,10 +149,6 @@ void handleRoot() {
   String tz     = sanitizeTimezoneKey(prefs.getString("tz", "europe_central"));
   String nickname = prefs.getString("nickname", "");
   bool flashMode = prefs.getBool("flashMode", false);
-  String homeSlotKeys[HOME_SLOT_COUNT];
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    homeSlotKeys[i] = prefs.getString((String("homeSlot") + String(i)).c_str(), homeWidgetKey(homeWidgetSlots[i]));
-  }
 
   ChunkedResponse page(server);
   page.begin(200, "text/html; charset=utf-8");
@@ -242,6 +315,13 @@ void handleRoot() {
   page.print("<div><label class='label'>Time zone</label><select name='tz'>");
   appendTimezoneOptions(page, tz);
   page.print("</select></div>");
+  page.print("<div><label class='label'>Switch screens automatically</label><select name='rotSec'>");
+  const int rotateChoices[] = {0, 10, 20, 30, 60};
+  for (int sec : rotateChoices) {
+    page.printf("<option value='%d'%s>%s</option>", sec, screenRotateSec == sec ? " selected" : "",
+                sec == 0 ? "Off" : (String("Every ") + sec + " seconds").c_str());
+  }
+  page.print("</select><div class='muted' style='margin-top:8px;'>Pauses for 30 seconds after you touch the screen.</div></div>");
   page.print("</div>");
   page.print("</div>");
   page.print("<div class='settings-block'><span class='settings-title'>Timer</span><div class='settings-desc'>Choose the six quick timers shown in the popup menu.</div><div class='timer-slot-grid'>");
@@ -257,22 +337,8 @@ void handleRoot() {
   page.print("</div><div class='footer-note'>Example Berlin: latitude 52.5200, longitude 13.4050.</div></div>");
   page.print("</div></div>");
 
-  page.print("<div class='panel' data-panel='widgets'>");
-  page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Widget Customization</h2><span class='panel-chevron'>&#9662;</span></button>");
-  page.print("<div class='panel-body'>");
-  page.print("<p>Choose which widgets appear in the four Home slots below the clock card.</p>");
-  page.print("<div class='grid'>");
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    page.print("<div><label class='label'>");
-    page.print(homeSlotLabel(i));
-    page.print("</label><select name='homeSlot");
-    page.print(String(i));
-    page.print("'>");
-    appendHomeWidgetOptions(page, homeSlotKeys[i]);
-    page.print("</select></div>");
-  }
-  page.print("</div>");
-  page.print("</div></div>");
+  printScreensPanel(page);
+  printIntegrationsPanel(page);
 
   page.print("</div><div class='stack'>");
 
@@ -349,6 +415,8 @@ void handleRoot() {
   page.print("if(panelId){state[panelId]=collapsed;writePanelState(state);}");
   page.print("});");
   page.print("});");
+  page.print("function syncRow(left){var right=document.querySelector('select[name=\"'+left.dataset.pair+'\"]');if(!right)return;var opt=left.options[left.selectedIndex];right.disabled=!!(opt&&opt.dataset.wide);}");
+  page.print("document.querySelectorAll('select[data-pair]').forEach(function(left){syncRow(left);left.addEventListener('change',function(){syncRow(left);});});");
   page.print("</script>");
   page.print("</div></body></html>");
 
@@ -356,6 +424,13 @@ void handleRoot() {
 }
 
 void handleSave() {
+  // Saving can point the integrations at other servers (which would receive
+  // the stored tokens), so it needs the device password once one is set.
+  if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    return;
+  }
+
   String newNotes  = server.hasArg("notes") ? server.arg("notes") : notesText;
   String newAccent = server.hasArg("accent") ? server.arg("accent") : "cyan";
   String newBg     = server.hasArg("bg") ? server.arg("bg") : "slate";
@@ -366,12 +441,6 @@ void handleSave() {
   String newTz    = server.hasArg("tz") ? server.arg("tz") : timezoneKey;
   String newLoc    = server.hasArg("locname") ? server.arg("locname") : locationName;
   String newNickname = server.hasArg("nickname") ? server.arg("nickname") : buddyNickname;
-  HomeWidgetType newHomeSlots[HOME_SLOT_COUNT];
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    String key = String("homeSlot") + String(i);
-    String currentKey = homeWidgetKey(homeWidgetSlots[i]);
-    newHomeSlots[i] = homeWidgetFromKey(server.hasArg(key) ? server.arg(key) : currentKey);
-  }
 
   float newLat = server.hasArg("lat") ? server.arg("lat").toFloat() : LAT;
   float newLng = server.hasArg("lng") ? server.arg("lng").toFloat() : LNG;
@@ -408,9 +477,43 @@ void handleSave() {
   clockFormatKey = newClock;
   timezoneKey = newTz;
   flashModeEnabled = newFlashMode;
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    homeWidgetSlots[i] = newHomeSlots[i];
+  screenRotateSec = constrain((int)server.arg("rotSec").toInt(), 0, 600);
+  for (int i = 0; i < SCREEN_COUNT; i++) {
+    ScreenConfig& screen = screens[i];
+    char field[12];
+    snprintf(field, sizeof(field), "s%dname", i);
+    if (server.hasArg(field)) {
+      String name = server.arg(field);
+      name.trim();
+      strlcpy(screen.name, name.c_str(), sizeof(screen.name));
+    }
+    for (int c = 0; c < CELLS_PER_SCREEN; c++) {
+      snprintf(field, sizeof(field), "s%dc%d", i, c);
+      // A greyed-out (full-width row) cell isn't sent at all: it is empty.
+      screen.cells[c] = homeWidgetFromKey(server.arg(field));
+    }
+    normalizeScreen(screen);
   }
+  if (!screenHasWidgets(currentScreen)) currentScreen = 0;
+
+  IntegrationConfig cfg = integrationsSnapshot();
+  auto takeField = [](const char* name, char* out, size_t size, bool keepIfEmpty) {
+    if (!server.hasArg(name)) return;
+    String value = server.arg(name);
+    value.trim();
+    if (keepIfEmpty && value.length() == 0) return;
+    strlcpy(out, value.c_str(), size);
+  };
+  takeField("bblHost", cfg.bblHost, sizeof(cfg.bblHost), false);
+  takeField("bblSerial", cfg.bblSerial, sizeof(cfg.bblSerial), false);
+  takeField("bblCode", cfg.bblCode, sizeof(cfg.bblCode), true);
+  takeField("pveHost", cfg.pveHost, sizeof(cfg.pveHost), false);
+  takeField("pveNode", cfg.pveNode, sizeof(cfg.pveNode), false);
+  takeField("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId), false);
+  takeField("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret), true);
+  lockData();
+  integrations = cfg;
+  unlockData();
 
   for (int i = 0; i < 6; i++) {
     String key = String("timer") + String(i);
@@ -433,10 +536,9 @@ void handleSave() {
   prefs.putFloat("lng", LNG);
   prefs.putInt("sleepMin", sleepIntervalMin);
   prefs.putBool("flashMode", flashModeEnabled);
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    String key = String("homeSlot") + String(i);
-    prefs.putString(key.c_str(), homeWidgetKey(homeWidgetSlots[i]));
-  }
+  prefs.putInt("rotSec", screenRotateSec);
+  for (int i = 0; i < SCREEN_COUNT; i++) saveScreen(i);
+  saveIntegrations(cfg);
   for (int i = 0; i < 6; i++) {
     String key = String("timer") + String(i);
     prefs.putInt(key.c_str(), timerPresetMin[i]);
@@ -451,23 +553,12 @@ void handleSave() {
   pageDirty = true;
   dataDirty = true;
 
-  cacheClock = 0;
   cacheFocusTimer = 0;
   cacheTimerMenu = 0;
-  cacheTimerDone = 0;
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    cacheHomeSlots[i] = 0;
-  }
-
-  lastTempText = 0;
-  lastRainText = 0;
-  lastKpText = 0;
-  lastKpLevelText = 0;
-  lastWindText = 0;
-  lastWindDirText = 0;
-  lastNextSunLabel = 0;
-  lastNextSunTime = 0;
+  cacheAlert = 0;
+  clearWidgetCaches();
   lastUptimeText = 0;
+  requestFetchAll();
 
   if (locationChanged) resetDataCaches();
 

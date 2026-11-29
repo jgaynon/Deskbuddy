@@ -1,53 +1,55 @@
-// Home screen: clock card and the four configurable widget slots.
+// Widget screens: cell layout, the clock and the Home widgets.
 #include "app.h"
 
-void getHomeSlotRect(int slot, int& x, int& y, int& w, int& h) {
-  const int xs[HOME_SLOT_COUNT] = {8, 124, 8, 124};
-  const int ys[HOME_SLOT_COUNT] = {HOME_GRID_Y1, HOME_GRID_Y1, HOME_GRID_Y2, HOME_GRID_Y2};
-  x = xs[slot];
-  y = ys[slot];
-  w = 108;
+// Where a cell is on screen. Cells are numbered left to right, top to bottom;
+// a full-width widget sits in a row's left cell and covers the whole row.
+void getCellRect(int cell, bool wide, int& x, int& y, int& w, int& h) {
+  int row = cell / 2;
+  bool rightColumn = (cell % 2) == 1;
+  x = (rightColumn && !wide) ? 124 : 8;
+  y = PAGE_ROW1_Y + row * SCREEN_ROW_GAP;
+  w = wide ? 224 : 108;
   h = HOME_WIDGET_H;
 }
 
-void appendHomeWidgetOptions(Print& page, const String& selectedKey) {
-  const HomeWidgetType types[] = {
-    HOME_WIDGET_WEEK,
-    HOME_WIDGET_TIMER,
-    HOME_WIDGET_RAIN,
-    HOME_WIDGET_OUTDOOR,
-    HOME_WIDGET_KP,
-    HOME_WIDGET_UV,
-    HOME_WIDGET_WIND,
-    HOME_WIDGET_SUN,
-    HOME_WIDGET_AI,
-    HOME_WIDGET_MOON
-  };
-
-  for (HomeWidgetType type : types) {
-    const char* key = homeWidgetKey(type);
-    page.print("<option value='");
-    page.print(key);
-    page.print("'");
-    if (selectedKey == key) page.print(" selected");
-    page.print(">");
-    page.print(homeWidgetLabel(type));
-    page.print("</option>");
+// The <option> list for one cell. Right-hand cells can't hold full-width widgets.
+void appendWidgetOptions(Print& page, HomeWidgetType selected, bool allowWide) {
+  for (size_t i = 0; i < WIDGET_CATALOG_COUNT; i++) {
+    const WidgetInfo& info = WIDGET_CATALOG[i];
+    if (info.wide && !allowWide) continue;
+    page.printf("<option value='%s'%s%s>%s</option>", info.key, info.wide ? " data-wide='1'" : "",
+                info.type == selected ? " selected" : "", info.label);
   }
 }
 
-void clearHomeSlotCaches() {
-  for (int i = 0; i < HOME_SLOT_COUNT; i++) {
-    cacheHomeSlots[i] = 0;
+void clearWidgetCaches() {
+  for (uint32_t& cache : cacheCells) cache = 0;
+}
+
+// Draws the widgets of the current screen. Each one only redraws when what it
+// shows has changed, unless force is set.
+void drawScreenWidgets(bool force) {
+  const ScreenConfig& screen = screens[currentScreen];
+  for (int row = 0; row < CELLS_PER_SCREEN / 2; row++) {
+    int left = row * 2;
+    int x, y, w, h;
+    if (isWideWidget(screen.cells[left])) {
+      getCellRect(left, true, x, y, w, h);
+      drawWidget(screen.cells[left], x, y, w, h, cacheCells[left], force);
+      continue;
+    }
+    for (int cell = left; cell <= left + 1; cell++) {
+      getCellRect(cell, false, x, y, w, h);
+      drawWidget(screen.cells[cell], x, y, w, h, cacheCells[cell], force);
+    }
   }
 }
 
 // =========================================================
-// HOME SPRITES
+// WIDGETS
 // =========================================================
-void drawClockCardSprite(bool force) {
-  const int x = 8, y = PAGE_ROW1_Y, w = 224, h = HOME_WIDGET_H;
-
+// Full width: the time, the date and today's sunrise and sunset.
+void drawClockWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   time_t now = time(nullptr);
   struct tm tmNow;
   localtime_r(&now, &tmNow);
@@ -61,8 +63,8 @@ void drawClockCardSprite(bool force) {
   String combined = timeBuf + "|" + dateBuf + "|" + sr + "|" + ss + "|" +
                     String(COL_ACCENT) + "|" + String(COL_TEXT);
 
-  if (!force && textHash(combined) == cacheClock) return;
-  cacheClock = textHash(combined);
+  if (!force && textHash(combined) == cache) return;
+  cache = textHash(combined);
 
   makeSpriteCard(sprClock, w, h, true);
 
@@ -322,14 +324,13 @@ void drawMoonWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
-void drawHomeSlotWidget(int slot, bool force) {
-  int x, y, w, h;
-  getHomeSlotRect(slot, x, y, w, h);
-  drawWidget(homeWidgetSlots[slot], x, y, w, h, cacheHomeSlots[slot], force);
-}
-
 void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force) {
   switch (type) {
+    case HOME_WIDGET_NONE:
+      break;
+    case HOME_WIDGET_CLOCK:
+      drawClockWidget(x, y, w, h, cache, force);
+      break;
     case HOME_WIDGET_WEEK:
       drawMetricSprite(x, y, w, h, "Week", weekNumberText(), cache, force);
       break;
@@ -359,6 +360,21 @@ void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache
       break;
     case HOME_WIDGET_MOON:
       drawMoonWidget(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_PRINTER:
+      drawPrinterWidget(x, y, w, h, cache, force, false);
+      break;
+    case HOME_WIDGET_PRINTER_WIDE:
+      drawPrinterWidget(x, y, w, h, cache, force, true);
+      break;
+    case HOME_WIDGET_PVE_NODE:
+      drawPveNodeWidget(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_PVE_GUESTS:
+      drawPveGuestsWidget(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_PVE_STORAGE:
+      drawPveStorageWidget(x, y, w, h, cache, force);
       break;
   }
 }
