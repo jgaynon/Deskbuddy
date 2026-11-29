@@ -2899,6 +2899,7 @@ void handleForgetWiFi() {
   server.send(200, "text/html; charset=utf-8", simplePage("WiFi forgotten", body));
 
   delay(1000);
+  prefs.putBool("wifiSaved", false);
   WiFiManager wm;
   wm.resetSettings();
   ESP.restart();
@@ -3161,7 +3162,9 @@ void connectWiFiAtBoot() {
   // With saved credentials, never hold boot in the portal: after a power cut the
   // router may still be starting. Deskbuddy keeps retrying in the background, and
   // the Status page can open the portal if the saved network is really gone.
-  bool hasSavedWiFi = wm.getWiFiIsSaved();
+  // getWiFiIsSaved() can read empty this early on ESP32 core 4.x, so also trust
+  // our own flag, set once a saved network has connected.
+  bool hasSavedWiFi = wm.getWiFiIsSaved() || prefs.getBool("wifiSaved", false);
   wm.setEnableConfigPortal(!hasSavedWiFi);
 
   if (!wm.autoConnect(SETUP_AP_NAME)) {
@@ -3192,6 +3195,7 @@ void runSetupPortalNow() {
 }
 
 void onWiFiConnected() {
+  if (!prefs.getBool("wifiSaved", false)) prefs.putBool("wifiSaved", true);
   startNetworkServices();
   ensureSunTimesForToday();
   ensureWeather();
