@@ -31,3 +31,14 @@
 #define SPI_FREQUENCY  40000000
 // SPI clock frequency for touch controller
 #define SPI_TOUCH_FREQUENCY  2500000
+
+// ESP32 Arduino core 4.x no longer defines VSPI_HOST, which TFT_eSPI 2.5.x still
+// uses. Map it to the same SPI peripheral so the library compiles.
+#if defined(__has_include)
+  #if __has_include(<esp_arduino_version.h>)
+    #include <esp_arduino_version.h>
+  #endif
+#endif
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 4) && !defined(VSPI_HOST)
+  #define VSPI_HOST SPI3_HOST
+#endif

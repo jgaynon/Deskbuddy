@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Send Claude and ChatGPT plan usage from this PC to Deskbuddy's "AI usage" widget.
+
+Data sources, best first. None of them are official APIs, so any may change:
+  * Claude
+      1. Anthropic's usage endpoint (api.anthropic.com/api/oauth/usage), the same
+         numbers as Settings > Usage in the Claude apps. Uses the login token that
+         Claude Code saved in ~/.claude/.credentials.json, read-only: this script
+         never refreshes or rewrites it, because that would log Claude Code out.
+         When the token has expired, run `claude` once to refresh it.
+      2. The cache written by "statusline" mode, if Claude Code runs this script
+         as its status line.
+  * ChatGPT (Codex plan limits)
+      1. The Codex app's local app-server (`codex app-server`), which uses Codex's
+         own login. No tokens are read by this script.
+      2. Codex session logs in ~/.codex/sessions.
+
+Usage:
+  python deskbuddy_usage.py push --host deskbuddy.local --watch 60
+  python deskbuddy_usage.py push --dry-run         # show what would be sent
+  python deskbuddy_usage.py statusline            # as Claude Code's status line
+
+The device password (if you set one on Deskbuddy) is read from --password or the
+DESKBUDDY_PASSWORD environment variable.
+"""
+
+import argparse
+import base64
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+HOME = os.path.expanduser("~")
+DEFAULT_CACHE = os.path.join(HOME, ".deskbuddy", "claude_usage.json")
+CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+CLAUDE_CREDENTIALS = os.path.join(HOME, ".claude", ".credentials.json")
+TAIL_BYTES = 512 * 1024  # only read the end of each log file
+
+CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+CLAUDE_MIN_INTERVAL = 180      # seconds between endpoint calls (it rate-limits hard)
+CLAUDE_MAX_BACKOFF = 15 * 60   # cap for the 429 backoff
+CODEX_MIN_INTERVAL = 120       # seconds between app-server queries
+
+
+def log(msg):
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", file=sys.stderr)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+def window_percent(used, resets_at, now):
+    """Percent used in a window, or None if unknown. A window whose reset time has
+    passed with no newer data started fresh, so it counts as 0%."""
+    if used is None:
+        return None
+    try:
+        used = float(used)
+    except (TypeError, ValueError):
+        return None
+    if resets_at is not None:
+        try:
+            if now >= float(resets_at):
+                return 0.0
+        except (TypeError, ValueError):
+            pass
+    return max(0.0, min(100.0, used))
+
+
+def make_row(label, percent, percent2):
+    row = {"label": label}
+    if percent is not None:
+        row["percent"] = round(percent, 1)
+        row["text"] = f"{round(percent)}%"
+    else:
+        row["text"] = "--"
+    if percent2 is not None:
+        row["percent2"] = round(percent2, 1)
+    return row
+
+
+def read_tail_lines(path):
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        size = f.tell()
+        f.seek(max(0, size - TAIL_BYTES))
+        data = f.read()
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if size > TAIL_BYTES and lines:
+        lines = lines[1:]  # first line is probably cut off
+    return lines
+
+
+def parse_iso(ts):
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+class Source:
+    """Remembers the last good reading of one service and when to ask again."""
+
+    def __init__(self):
+        self.percent = None
+        self.percent2 = None
+        self.resets = (None, None)   # reset times for the two windows
+        self.next_try = 0.0
+        self.backoff = 0
+        self.have_data = False
+        self.fetched_at = 0.0
+        self.warned = set()
+
+    def store(self, percent, resets_at, percent2, resets_at2, interval):
+        self.percent, self.percent2 = percent, percent2
+        self.resets = (resets_at, resets_at2)
+        self.have_data = True
+        self.fetched_at = time.time()
+        self.backoff = 0
+        self.next_try = time.time() + interval
+
+    def current(self, now):
+        """Last reading, with windows whose reset time has passed shown as 0%."""
+        return (window_percent(self.percent, self.resets[0], now),
+                window_percent(self.percent2, self.resets[1], now))
+
+    def warn_once(self, key, msg):
+        if key not in self.warned:
+            self.warned.add(key)
+            log(msg)
+
+
+# ---------------------------------------------------------------------------
+# Claude (via Claude Code's status line)
+# ---------------------------------------------------------------------------
+def run_statusline(cache_path):
+    """Reads the status line JSON from stdin, caches rate_limits and prints a
+    short status line. Never fails loudly: a broken status line is annoying."""
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        data = {}
+
+    limits = data.get("rate_limits") or {}
+    five = limits.get("five_hour") or {}
+    week = limits.get("seven_day") or {}
+
+    if five or week:
+        try:
+            os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+            tmp = cache_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"saved_at": time.time(), "five_hour": five, "seven_day": week}, f)
+            os.replace(tmp, cache_path)
+        except Exception:
+            pass
+
+    model = (data.get("model") or {}).get("display_name") or "Claude"
+    parts = [model]
+    if five.get("used_percentage") is not None:
+        parts.append(f"5h {round(float(five['used_percentage']))}%")
+    if week.get("used_percentage") is not None:
+        parts.append(f"7d {round(float(week['used_percentage']))}%")
+    print(" | ".join(parts))
+
+
+def read_claude_token():
+    """Returns (token, expired). Never modifies Claude Code's credentials."""
+    env_token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+    if env_token:
+        return env_token, False
+    try:
+        with open(CLAUDE_CREDENTIALS, encoding="utf-8") as f:
+            oauth = json.load(f).get("claudeAiOauth") or {}
+    except (OSError, ValueError):
+        return None, False
+    token = oauth.get("accessToken")
+    expires = oauth.get("expiresAt")
+    if expires:
+        expires = expires / 1000 if expires > 1e12 else expires  # stored in ms
+        if time.time() >= expires - 30:
+            return token, True
+    return token, False
+
+
+def fetch_claude_usage(token):
+    """GET the usage endpoint. Returns the parsed JSON or raises urllib errors."""
+    req = urllib.request.Request(CLAUDE_USAGE_URL, method="GET")
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("anthropic-beta", "oauth-2025-04-20")
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", "deskbuddy-usage/1.0")
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def parse_claude_usage(data):
+    """-> (five_hour %, five_hour reset, seven_day %, seven_day reset)."""
+    five = data.get("five_hour") or {}
+    week = data.get("seven_day") or {}
+    return (five.get("utilization"), parse_iso(five.get("resets_at") or ""),
+            week.get("utilization"), parse_iso(week.get("resets_at") or ""))
+
+
+def update_claude_from_endpoint(src):
+    if time.time() < src.next_try:
+        return
+    token, expired = read_claude_token()
+    if not token:
+        src.warn_once("notoken", "Claude: no Claude Code login found (~/.claude/.credentials.json). "
+                                 "Run `claude` and log in once.")
+        src.next_try = time.time() + CLAUDE_MIN_INTERVAL
+        return
+    if expired:
+        src.warn_once("expired", "Claude: the saved Claude Code login has expired. "
+                                 "Run `claude` once to refresh it.")
+        src.next_try = time.time() + 60  # re-read the file soon in case it was refreshed
+        return
+    src.warned.discard("expired")
+    try:
+        five, five_reset, week, week_reset = parse_claude_usage(fetch_claude_usage(token))
+        src.store(five, five_reset, week, week_reset, CLAUDE_MIN_INTERVAL)
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            src.backoff = min(max(src.backoff * 2, CLAUDE_MIN_INTERVAL * 2), CLAUDE_MAX_BACKOFF)
+            log(f"Claude: usage endpoint is rate limiting (HTTP 429), next try in {src.backoff // 60} min")
+            src.next_try = time.time() + src.backoff
+        elif e.code == 401:
+            src.warn_once("expired", "Claude: login rejected (HTTP 401). Run `claude` once to refresh it.")
+            src.next_try = time.time() + 60
+        else:
+            log(f"Claude: usage endpoint returned HTTP {e.code}")
+            src.next_try = time.time() + CLAUDE_MIN_INTERVAL
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        log(f"Claude: usage endpoint unreachable ({e})")
+        src.next_try = time.time() + CLAUDE_MIN_INTERVAL
+
+
+def read_statusline_cache(cache_path):
+    """-> (saved_at, five %, five reset, week %, week reset) or None."""
+    try:
+        with open(cache_path, encoding="utf-8") as f:
+            cache = json.load(f)
+    except Exception:
+        return None
+    five = cache.get("five_hour") or {}
+    week = cache.get("seven_day") or {}
+    return (cache.get("saved_at") or 0, five.get("used_percentage"), five.get("resets_at"),
+            week.get("used_percentage"), week.get("resets_at"))
+
+
+def claude_row(src, cache_path, now, use_endpoint=True):
+    if use_endpoint:
+        update_claude_from_endpoint(src)
+    cached = read_statusline_cache(cache_path)
+    # Prefer whichever is newer: the endpoint reading or the status line cache.
+    if cached and cached[0] > src.fetched_at:
+        _, five, five_reset, week, week_reset = cached
+        return make_row("Claude", window_percent(five, five_reset, now), window_percent(week, week_reset, now))
+    if src.have_data:
+        return make_row("Claude", *src.current(now))
+    return make_row("Claude", None, None)
+
+
+# ---------------------------------------------------------------------------
+# ChatGPT (via Codex CLI session logs)
+# ---------------------------------------------------------------------------
+def latest_codex_limits(codex_home, max_files=10):
+    """Returns (rate_limits, event_time) from the newest Codex token_count event
+    that carries primary/secondary windows, or (None, None)."""
+    pattern = os.path.join(codex_home, "sessions", "**", "*.jsonl")
+    files = sorted(glob.glob(pattern, recursive=True), key=os.path.getmtime, reverse=True)
+    for path in files[:max_files]:
+        try:
+            lines = read_tail_lines(path)
+        except OSError:
+            continue
+        for line in reversed(lines):
+            if '"rate_limits"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            payload = event.get("payload") or {}
+            limits = payload.get("rate_limits") if isinstance(payload, dict) else None
+            if limits and (limits.get("primary") or limits.get("secondary")):
+                return limits, parse_iso(event.get("timestamp") or "")
+    return None, None
+
+
+def codex_window(window, event_time, now):
+    if not window:
+        return None
+    resets_at = window.get("resets_at")
+    if resets_at is None and window.get("resets_in_seconds") is not None and event_time:
+        resets_at = event_time + float(window["resets_in_seconds"])  # older Codex versions
+    return window_percent(window.get("used_percent"), resets_at, now)
+
+
+def find_codex_exe(explicit=None):
+    if explicit:
+        return explicit if os.path.exists(explicit) else None
+    on_path = shutil.which("codex")
+    if on_path:
+        return on_path
+    # The Codex desktop app keeps its CLI in a versioned folder; take the newest.
+    pattern = os.path.join(os.environ.get("LOCALAPPDATA", ""), "OpenAI", "Codex", "bin", "*", "codex.exe")
+    found = sorted(glob.glob(pattern), key=os.path.getmtime)
+    return found[-1] if found else None
+
+
+def query_codex_app_server(exe, timeout=20):
+    """Asks `codex app-server` for the plan's rate limits. Returns the
+    rateLimits object or raises RuntimeError."""
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flash on Windows
+    proc = subprocess.Popen([exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                            bufsize=1, creationflags=flags)
+    replies = {}
+    got = threading.Event()
+
+    def reader():
+        for line in proc.stdout:
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if "id" in msg:
+                replies[msg["id"]] = msg
+                got.set()
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    def send(obj):
+        proc.stdin.write(json.dumps(obj) + "\n")
+        proc.stdin.flush()
+
+    def wait(msg_id, deadline):
+        while msg_id not in replies:
+            if time.time() > deadline or proc.poll() is not None:
+                raise RuntimeError("no answer from codex app-server")
+            got.wait(0.2)
+            got.clear()
+        reply = replies[msg_id]
+        if "error" in reply:
+            raise RuntimeError(f"codex app-server error: {reply['error']}")
+        return reply.get("result") or {}
+
+    try:
+        deadline = time.time() + timeout
+        send({"id": 1, "method": "initialize",
+              "params": {"clientInfo": {"name": "deskbuddy-usage", "version": "1.0"}}})
+        wait(1, deadline)
+        send({"method": "initialized"})
+        send({"id": 2, "method": "account/rateLimits/read"})
+        result = wait(2, deadline)
+        limits = result.get("rateLimits")
+        if not limits:
+            raise RuntimeError("codex app-server returned no rate limits")
+        return limits
+    finally:
+        proc.terminate()
+
+
+def update_chatgpt_from_app_server(src, exe):
+    if time.time() < src.next_try:
+        return
+    try:
+        limits = query_codex_app_server(exe)
+        primary = limits.get("primary") or {}
+        secondary = limits.get("secondary") or {}
+        src.store(primary.get("usedPercent"), primary.get("resetsAt"),
+                  secondary.get("usedPercent"), secondary.get("resetsAt"), CODEX_MIN_INTERVAL)
+    except (RuntimeError, OSError) as e:
+        log(f"ChatGPT: {e}; using Codex logs instead")
+        src.next_try = time.time() + CODEX_MIN_INTERVAL
+
+
+def chatgpt_row(src, codex_home, codex_exe, now):
+    exe = find_codex_exe(codex_exe)
+    if exe:
+        update_chatgpt_from_app_server(src, exe)
+    else:
+        src.warn_once("noexe", "ChatGPT: Codex app not found; using Codex logs instead")
+    if src.have_data:
+        return make_row("ChatGPT", *src.current(now))
+
+    limits, event_time = latest_codex_limits(codex_home)
+    if not limits:
+        return make_row("ChatGPT", None, None)
+    return make_row(
+        "ChatGPT",
+        codex_window(limits.get("primary"), event_time, now),
+        codex_window(limits.get("secondary"), event_time, now),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Push to Deskbuddy
+# ---------------------------------------------------------------------------
+def build_payload(args, claude_src, chatgpt_src):
+    now = time.time()
+    return {"rows": [
+        claude_row(claude_src, args.cache, now, use_endpoint=not args.no_claude_api),
+        chatgpt_row(chatgpt_src, args.codex_home, args.codex_exe, now),
+    ]}
+
+
+def send(host, password, payload, timeout=5):
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(f"http://{host}/api/usage", data=body, method="POST")
+    req.add_header("Content-Type", "application/json")
+    if password:
+        token = base64.b64encode(f"admin:{password}".encode("utf-8")).decode("ascii")
+        req.add_header("Authorization", f"Basic {token}")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.status, resp.read().decode("utf-8", errors="replace")
+
+
+def run_push(args):
+    password = args.password or os.environ.get("DESKBUDDY_PASSWORD", "")
+    claude_src, chatgpt_src = Source(), Source()
+    while True:
+        payload = build_payload(args, claude_src, chatgpt_src)
+        if args.dry_run:
+            print(json.dumps(payload, indent=2))
+        else:
+            stamp = time.strftime("%H:%M:%S")
+            try:
+                status, text = send(args.host, password, payload)
+                summary = ", ".join(f"{r['label']} {r['text']}" for r in payload["rows"])
+                print(f"[{stamp}] sent: {summary} -> {status} {text}")
+            except urllib.error.HTTPError as e:
+                hint = " (wrong or missing device password?)" if e.code == 401 else ""
+                print(f"[{stamp}] Deskbuddy refused: HTTP {e.code}{hint}", file=sys.stderr)
+            except (urllib.error.URLError, OSError) as e:
+                print(f"[{stamp}] could not reach {args.host}: {e}", file=sys.stderr)
+        if not args.watch:
+            return
+        time.sleep(args.watch)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Send Claude/ChatGPT plan usage to Deskbuddy.")
+    sub = parser.add_subparsers(dest="mode", required=True)
+
+    p_status = sub.add_parser("statusline", help="run as Claude Code's status line command")
+    p_status.add_argument("--cache", default=DEFAULT_CACHE, help="where to save Claude's limits")
+
+    p_push = sub.add_parser("push", help="send usage to Deskbuddy")
+    p_push.add_argument("--host", default="deskbuddy.local", help="Deskbuddy address (default: deskbuddy.local)")
+    p_push.add_argument("--password", default="", help="device password (or set DESKBUDDY_PASSWORD)")
+    p_push.add_argument("--watch", type=int, default=0, metavar="SECONDS", help="keep sending every N seconds")
+    p_push.add_argument("--dry-run", action="store_true", help="print the data instead of sending it")
+    p_push.add_argument("--cache", default=DEFAULT_CACHE, help="Claude limits cache written by statusline mode")
+    p_push.add_argument("--codex-home", default=CODEX_HOME, help="Codex CLI folder (default: ~/.codex)")
+    p_push.add_argument("--codex-exe", default=None, help="path to codex.exe (default: found automatically)")
+    p_push.add_argument("--no-claude-api", action="store_true",
+                        help="don't call Anthropic's usage endpoint; use only the status line cache")
+
+    args = parser.parse_args()
+    if args.mode == "statusline":
+        run_statusline(args.cache)
+    else:
+        try:
+            run_push(args)
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

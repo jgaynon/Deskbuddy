@@ -7,6 +7,7 @@
 // - Wind direction uses Accent color
 // - Weather sun event field automatically shows Sunrise or Sunset, whichever is next
 // - Uptime added to Status page
+// - WiFi setup portal (no credentials in code) and OTA firmware updates
 
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -19,12 +20,21 @@
 #include <SPI.h>
 #include <XPT2046_Touchscreen.h>
 #include <math.h>
+#include <WiFiManager.h>   // "WiFiManager" by tzapu
+#include <ArduinoOTA.h>
+#include <ESPmDNS.h>
+#include <Update.h>
 
 // =========================================================
-// WIFI
+// WIFI / NETWORK
 // =========================================================
-const char* WIFI_SSID = "YOUR_WIFI_SSID";       // Replace with your WiFi network name
-const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";   // Replace with your WiFi password
+// WiFi credentials are no longer stored in the code. On first boot (or after
+// "Forget WiFi") Deskbuddy opens its own WiFi network called SETUP_AP_NAME.
+// Join it from a phone or laptop and pick your network in the page that opens.
+const char* DEVICE_HOSTNAME = "deskbuddy";        // http://deskbuddy.local and OTA name
+const char* SETUP_AP_NAME   = "Deskbuddy-Setup";  // Setup network name
+const unsigned long SETUP_PORTAL_TIMEOUT_SEC = 180;
+const char* OTA_USER = "admin";                   // Username for the /update page
 
 // =========================================================
 // DISPLAY / TOUCH
@@ -137,7 +147,8 @@ enum HomeWidgetType {
   HOME_WIDGET_KP,
   HOME_WIDGET_UV,
   HOME_WIDGET_WIND,
-  HOME_WIDGET_SUN
+  HOME_WIDGET_SUN,
+  HOME_WIDGET_AI
 };
 
 const int HOME_SLOT_COUNT = 4;
@@ -149,6 +160,23 @@ HomeWidgetType homeWidgetSlots[HOME_SLOT_COUNT] = {
 };
 
 String cacheHomeSlots[HOME_SLOT_COUNT];
+
+// =========================================================
+// AI USAGE (pushed from a PC script to POST /api/usage)
+// =========================================================
+// Each row is one service, e.g. Claude or ChatGPT. percent is the main window
+// (e.g. 5 hours), percent2 an optional second window (e.g. weekly). -1 = unknown.
+struct UsageRow {
+  String label;
+  float percent;
+  float percent2;
+  String text;
+};
+const int USAGE_MAX_ROWS = 2;
+UsageRow usageRows[USAGE_MAX_ROWS];
+int usageRowCount = 0;
+unsigned long usageReceivedMs = 0;
+const unsigned long USAGE_STALE_MS = 15UL * 60UL * 1000UL;
 
 // =========================================================
 // STATE
@@ -212,6 +240,7 @@ const char* homeWidgetKey(HomeWidgetType type) {
     case HOME_WIDGET_UV:      return "uv";
     case HOME_WIDGET_WIND:    return "wind";
     case HOME_WIDGET_SUN:     return "sun";
+    case HOME_WIDGET_AI:      return "ai";
     default:                  return "week";
   }
 }
@@ -226,6 +255,7 @@ const char* homeWidgetLabel(HomeWidgetType type) {
     case HOME_WIDGET_UV:      return "UV index";
     case HOME_WIDGET_WIND:    return "Wind";
     case HOME_WIDGET_SUN:     return "Sun event";
+    case HOME_WIDGET_AI:      return "AI usage";
     default:                  return "Week";
   }
 }
@@ -239,6 +269,7 @@ HomeWidgetType homeWidgetFromKey(const String& key) {
   if (key == "uv") return HOME_WIDGET_UV;
   if (key == "wind") return HOME_WIDGET_WIND;
   if (key == "sun") return HOME_WIDGET_SUN;
+  if (key == "ai") return HOME_WIDGET_AI;
   return HOME_WIDGET_WEEK;
 }
 
@@ -388,7 +419,8 @@ void appendHomeWidgetOptions(String& page, const String& selectedKey) {
     HOME_WIDGET_KP,
     HOME_WIDGET_UV,
     HOME_WIDGET_WIND,
-    HOME_WIDGET_SUN
+    HOME_WIDGET_SUN,
+    HOME_WIDGET_AI
   };
 
   for (HomeWidgetType type : types) {
@@ -425,6 +457,15 @@ bool wifiEnabled = true;
 bool wifiConnectInProgress = false;
 unsigned long wifiConnectStartedMs = 0;
 const unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000UL;
+bool wifiWasConnected = false;
+unsigned long lastWifiRetryMs = 0;
+const unsigned long WIFI_RETRY_INTERVAL_MS = 60UL * 1000UL;
+
+// Device password: protects firmware updates and "Forget WiFi".
+// Empty means OTA updates are switched off.
+String devicePassword = "";
+bool otaRunning = false;
+bool mdnsRunning = false;
 
 // Weather
 static float tempC = NAN;
@@ -469,6 +510,11 @@ const int FLASH_BL_LOW = 20;
 const int FLASH_BL_HIGH = 255;
 
 void wakeDisplay(bool clearManualMode = true);
+void runSetupPortalNow();
+void setWifiEnabled(bool enabled);
+void restartNetworkServices();
+void showUpdateScreen(const String& source);
+void drawUpdateProgress(int percent, const String& detail);
 
 int sanitizeTimerMinutes(int value);
 
@@ -505,7 +551,8 @@ static String signalText() {
 }
 
 static String ipText() {
-  if (!wifiEnabled || WiFi.status() != WL_CONNECTED) return "-";
+  if (!wifiEnabled) return "-";
+  if (WiFi.status() != WL_CONNECTED) return "Tap here for WiFi setup";
   return WiFi.localIP().toString();
 }
 
@@ -1005,6 +1052,7 @@ void loadStoredSettings() {
   timezoneKey      = sanitizeTimezoneKey(prefs.getString("tz", "europe_central"));
   flashModeEnabled = prefs.getBool("flashMode", false);
   wifiEnabled      = prefs.getBool("wifiEnabled", true);
+  devicePassword   = prefs.getString("devPass", "");
 
   for (int i = 0; i < HOME_SLOT_COUNT; i++) {
     String key = String("homeSlot") + String(i);
@@ -1640,6 +1688,72 @@ void drawFocusTimerWidget(int x, int y, int w, int h, String& cache, bool force 
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
+static uint16_t usageBarColor(float percent) {
+  if (percent >= 90.0f) return COL_RED;
+  if (percent >= 70.0f) return COL_YELLOW;
+  return COL_ACCENT;
+}
+
+static void drawUsageBar(TFT_eSprite& spr, int x, int y, int w, int h, float percent, uint16_t color) {
+  spr.fillRect(x, y, w, h, COL_PANEL_ALT);
+  if (percent < 0) return;
+  int fillW = (int)((w * constrain(percent, 0.0f, 100.0f)) / 100.0f);
+  if (fillW > 0) spr.fillRect(x, y, fillW, h, color);
+}
+
+// Shows up to two services. Each row: name and value, a bar for the main window
+// and a thinner bar for the second window. Old data (no push for a while) is dimmed.
+void drawUsageWidget(int x, int y, int w, int h, String& cache, bool force = false) {
+  bool hasData = usageRowCount > 0;
+  bool stale = hasData && (millis() - usageReceivedMs > USAGE_STALE_MS);
+
+  String combined = String(hasData) + "|" + String(stale) + "|" + String(COL_PANEL) + "|" +
+                    String(COL_ACCENT) + "|" + String(COL_TEXT);
+  for (int i = 0; i < usageRowCount; i++) {
+    combined += "|" + usageRows[i].label + "," + String(usageRows[i].percent, 1) + "," +
+                String(usageRows[i].percent2, 1) + "," + usageRows[i].text;
+  }
+  if (!force && combined == cache) return;
+  cache = combined;
+
+  makeSpriteCard(sprSmall, w, h, true);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString(stale ? "AI usage (old)" : "AI usage", 10, 5, 1);
+
+  if (!hasData) {
+    sprSmall.setTextColor(COL_TEXT, COL_PANEL);
+    sprSmall.drawString("No data yet", 10, 26, 2);
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    sprSmall.drawString("Start PC script", 10, 48, 1);
+    pushSpriteAndDelete(sprSmall, x, y);
+    return;
+  }
+
+  const int barX = 10;
+  const int barW = w - 20;
+  for (int i = 0; i < usageRowCount; i++) {
+    const UsageRow& row = usageRows[i];
+    int rowY = 16 + i * 25;
+
+    sprSmall.setTextDatum(TL_DATUM);
+    sprSmall.setTextColor(stale ? COL_DIM : COL_TEXT, COL_PANEL);
+    sprSmall.drawString(row.label, barX, rowY, 2);
+
+    sprSmall.setTextDatum(TR_DATUM);
+    uint16_t valueColor = stale ? COL_DIM : (row.percent >= 0 ? usageBarColor(row.percent) : COL_TEXT);
+    sprSmall.setTextColor(valueColor, COL_PANEL);
+    sprSmall.drawString(row.text, w - 10, rowY, 2);
+
+    drawUsageBar(sprSmall, barX, rowY + 17, barW, 4, row.percent,
+                 stale ? COL_DIM : usageBarColor(row.percent));
+    drawUsageBar(sprSmall, barX, rowY + 22, barW, 2, row.percent2, COL_DIM);
+  }
+  sprSmall.setTextDatum(TL_DATUM);
+
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
 void drawHomeSlotWidget(int slot, bool force = false) {
   int x, y, w, h;
   getHomeSlotRect(slot, x, y, w, h);
@@ -1668,6 +1782,9 @@ void drawHomeSlotWidget(int slot, bool force = false) {
       break;
     case HOME_WIDGET_SUN:
       drawSunEventWidget(x, y, w, h, cacheHomeSlots[slot], force);
+      break;
+    case HOME_WIDGET_AI:
+      drawUsageWidget(x, y, w, h, cacheHomeSlots[slot], force);
       break;
   }
 }
@@ -2151,6 +2268,14 @@ bool handleStatusTouch(int x, int y) {
     return true;
   }
 
+  // IP card: when WiFi is on but not connected, tapping it opens the setup portal.
+  if (x >= 8 && x < 232 && y >= PAGE_ROW2_Y && y < PAGE_ROW2_Y + PAGE_WIDGET_H) {
+    if (wifiEnabled && WiFi.status() != WL_CONNECTED) {
+      runSetupPortalNow();
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -2189,7 +2314,7 @@ void handleRoot() {
   }
 
   String page;
-  page.reserve(21000);
+  page.reserve(26000);
 
   page += "<!doctype html><html><head>";
   page += "<meta charset='utf-8'>";
@@ -2243,6 +2368,14 @@ void handleRoot() {
   page += ".timer-slot-input{display:flex;align-items:center;gap:8px;}";
   page += ".timer-slot input{padding:10px 12px;text-align:center;font-weight:700;}";
   page += ".timer-unit{font-size:12px;color:#8ea3ba;white-space:nowrap;}";
+  page += ".notice{margin:0 0 16px 0;padding:12px 16px;border-radius:14px;font-size:14px;}";
+  page += ".notice.ok{background:#0f2a1f;border:1px solid #1f6f4a;color:#b7f5d3;}";
+  page += ".notice.bad{background:#2a1215;border:1px solid #7f2a33;color:#fecdd3;}";
+  page += ".net-panel{margin-top:16px;}";
+  page += ".danger{background:#f87171;color:#1a0505;}";
+  page += ".linkbtn{display:inline-block;margin-top:18px;background:#1e293b;border:1px solid #334155;color:#edf2f7;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none;}";
+  page += ".kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;margin-bottom:6px;}";
+  page += ".kv span:nth-child(odd){color:#8ea3ba;}";
   page += "@media(max-width:820px){.layout{grid-template-columns:1fr;}.grid,.grid-3,.timer-slot-grid{grid-template-columns:1fr;}.color-row{grid-template-columns:1fr;}}";
   page += "</style></head><body><div class='wrap'>";
   page += "<div class='hero'>";
@@ -2250,7 +2383,25 @@ void handleRoot() {
   page += "<p>Shape Deskbuddy into your own desk companion with widgets, notes, colors, and smart daily tools.</p>";
   page += "<div class='ip'>ESP IP: ";
   page += WiFi.localIP().toString();
-  page += "</div></div>";
+  page += " &middot; http://";
+  page += DEVICE_HOSTNAME;
+  page += ".local</div></div>";
+
+  String devMsg = server.arg("dev");
+  if (devMsg.length()) {
+    String text;
+    bool good = (devMsg == "saved" || devMsg == "off");
+    if (devMsg == "saved")         text = "Device password saved. Firmware updates are on.";
+    else if (devMsg == "off")      text = "Device password removed. Firmware updates are off.";
+    else if (devMsg == "wrong")    text = "The current device password is wrong.";
+    else if (devMsg == "short")    text = "The new password must be at least 8 characters.";
+    else if (devMsg == "mismatch") text = "The new passwords do not match.";
+    if (text.length()) {
+      page += "<div class='notice ";
+      page += good ? "ok" : "bad";
+      page += "'>" + text + "</div>";
+    }
+  }
 
   page += "<form method='POST' action='/save'>";
   page += "<div class='layout'><div class='stack'>";
@@ -2390,6 +2541,47 @@ void handleRoot() {
 
   page += "<button type='submit'>Save to Deskbuddy</button>";
   page += "</div></div></form>";
+
+  // Network and updates: separate forms, kept outside the main settings form.
+  bool hasDevicePassword = devicePassword.length() > 0;
+  String currentPassField = hasDevicePassword
+    ? "<div><label class='label'>Current device password</label><input type='password' name='current' autocomplete='current-password' required></div>"
+    : "";
+
+  page += "<div class='panel net-panel' id='network' data-panel='network'>";
+  page += "<button type='button' class='panel-toggle' aria-expanded='true'><h2>Network and updates</h2><span class='panel-chevron'>&#9662;</span></button>";
+  page += "<div class='panel-body'>";
+  page += "<div class='kv'>";
+  page += "<span>WiFi network</span><span>" + htmlEscape(WiFi.SSID()) + "</span>";
+  page += "<span>Address</span><span>http://" + String(DEVICE_HOSTNAME) + ".local</span>";
+  page += "<span>Firmware updates</span><span>" + String(hasDevicePassword ? "On (password set)" : "Off (no device password)") + "</span>";
+  page += "</div>";
+
+  page += "<div class='settings-block'><span class='settings-title'>Device password</span>";
+  page += "<div class='settings-desc'>Protects firmware updates and Forget WiFi. Use it in the browser (username <b>";
+  page += OTA_USER;
+  page += "</b>) and in Arduino IDE network uploads. Updates stay off until a password is set.</div>";
+  page += "<form method='POST' action='/device'><div class='grid-3'>";
+  page += currentPassField;
+  page += "<div><label class='label'>New password</label><input type='password' name='newpass' minlength='8' autocomplete='new-password'></div>";
+  page += "<div><label class='label'>Repeat new password</label><input type='password' name='confirm' minlength='8' autocomplete='new-password'></div>";
+  page += "</div>";
+  if (hasDevicePassword) {
+    page += "<label style='display:flex;align-items:center;gap:10px;margin-top:12px;color:#edf2f7;'><input type='checkbox' name='disable' value='1' style='width:auto;'>Remove the password and turn updates off</label>";
+  }
+  page += "<button type='submit'>Save password</button>";
+  if (hasDevicePassword) page += " <a class='linkbtn' href='/update'>Upload firmware (.bin)</a>";
+  page += "</form></div>";
+
+  page += "<div class='settings-block'><span class='settings-title'>Forget WiFi</span>";
+  page += "<div class='settings-desc'>Use this when moving Deskbuddy to another network. It restarts into setup mode and opens the WiFi network <b>";
+  page += SETUP_AP_NAME;
+  page += "</b>, where you pick the new network.</div>";
+  page += "<form method='POST' action='/wifireset' onsubmit=\"return confirm('Forget this WiFi network and restart into setup mode?');\">";
+  if (hasDevicePassword) page += "<div class='grid-3'>" + currentPassField + "</div>";
+  page += "<button type='submit' class='danger'>Forget WiFi and restart</button>";
+  page += "</form></div>";
+  page += "</div></div>";
   page += "<script>";
   page += "var colorNames={accent:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red'},text:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red'},bg:{slate:'Slate',deep:'Deep black',nordic:'Nordic blue',forest:'Forest',coffee:'Coffee',soft:'Soft dark',midnight:'Midnight',graphite:'Graphite',garnet:'Garnet',ochre:'Ochre'}};";
   page += "var panelStorageKey='deskbuddy-panel-state-v1';";
@@ -2544,9 +2736,253 @@ void handleSave() {
   server.send(303);
 }
 
+// =========================================================
+// WEB: FIRMWARE UPDATE / DEVICE PASSWORD / FORGET WIFI
+// =========================================================
+static String simplePage(const String& title, const String& body) {
+  String page;
+  page.reserve(1600 + body.length());
+  page += "<!doctype html><html><head><meta charset='utf-8'>";
+  page += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
+  page += "<title>" + title + "</title><style>";
+  page += ":root{color-scheme:dark;}body{margin:0;background:#0b1018;color:#edf2f7;font-family:system-ui,sans-serif;}";
+  page += ".wrap{max-width:560px;margin:0 auto;padding:28px 16px;}";
+  page += ".panel{background:#171b22;border:1px solid #2d3748;border-radius:18px;padding:20px;}";
+  page += "h1{font-size:24px;margin:0 0 10px 0;}p{color:#94a3b8;font-size:14px;line-height:1.5;}";
+  page += "input{width:100%;border-radius:12px;border:1px solid #334155;background:#0b1220;color:#edf2f7;padding:12px;box-sizing:border-box;font:inherit;}";
+  page += "button{margin-top:16px;background:#38bdf8;border:none;color:#001018;padding:13px 18px;border-radius:12px;font-weight:800;cursor:pointer;font:inherit;}";
+  page += "a{color:#67e8f9;}progress{width:100%;margin-top:16px;}";
+  page += "</style></head><body><div class='wrap'><div class='panel'>";
+  page += body;
+  page += "</div></div></body></html>";
+  return page;
+}
+
+// Returns true when the request carries the device password. Otherwise it has
+// already sent a refusal or a login prompt.
+static bool requireDevicePassword() {
+  if (devicePassword.length() == 0) {
+    server.send(403, "text/html; charset=utf-8", simplePage("Updates off",
+      "<h1>Firmware updates are off</h1><p>Set a device password in the Deskbuddy settings first.</p><p><a href='/'>Back to settings</a></p>"));
+    return false;
+  }
+  if (!server.authenticate(OTA_USER, devicePassword.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    return false;
+  }
+  return true;
+}
+
+void handleUpdatePage() {
+  if (!requireDevicePassword()) return;
+
+  String body;
+  body += "<h1>Firmware update</h1>";
+  body += "<p>Upload a compiled Deskbuddy <b>.bin</b> file. In Arduino IDE use <i>Sketch &gt; Export Compiled Binary</i>. ";
+  body += "Deskbuddy restarts by itself when the upload finishes. Your settings are kept.</p>";
+  body += "<form id='f' method='POST' action='/update' enctype='multipart/form-data'>";
+  body += "<input type='file' name='firmware' accept='.bin' required>";
+  body += "<button type='submit'>Upload and install</button>";
+  body += "<progress id='p' max='100' value='0' hidden></progress><p id='s'></p></form>";
+  body += "<p><a href='/'>Back to settings</a></p>";
+  body += "<script>";
+  body += "document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();";
+  body += "var x=new XMLHttpRequest(),p=document.getElementById('p'),s=document.getElementById('s');";
+  body += "p.hidden=false;x.upload.onprogress=function(ev){if(ev.lengthComputable){p.value=Math.round(ev.loaded*100/ev.total);}};";
+  body += "x.onload=function(){s.textContent=x.responseText;if(x.status==200){setTimeout(function(){location.href='/';},15000);}};";
+  body += "x.onerror=function(){s.textContent='Upload failed. Check the connection and try again.';};";
+  body += "x.open('POST','/update');x.send(new FormData(this));});";
+  body += "</script>";
+  server.send(200, "text/html; charset=utf-8", simplePage("Firmware update", body));
+}
+
+static bool webUpdateAuthorized = false;
+static String webUpdateError = "";
+
+void handleUpdateUpload() {
+  HTTPUpload& upload = server.upload();
+
+  if (upload.status == UPLOAD_FILE_START) {
+    webUpdateError = "";
+    webUpdateAuthorized = devicePassword.length() > 0 &&
+                          server.authenticate(OTA_USER, devicePassword.c_str());
+    if (!webUpdateAuthorized) return;
+
+    showUpdateScreen("web upload");
+    drawUpdateProgress(-1, "Receiving...");
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) webUpdateError = Update.errorString();
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (!webUpdateAuthorized || webUpdateError.length()) return;
+    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      webUpdateError = Update.errorString();
+      return;
+    }
+    static size_t lastShownKb = 0;
+    size_t kb = upload.totalSize / 1024;
+    if (kb < lastShownKb || kb - lastShownKb >= 32) {
+      lastShownKb = kb;
+      drawUpdateProgress(-1, String(kb) + " KB received");
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (!webUpdateAuthorized || webUpdateError.length()) return;
+    if (!Update.end(true)) webUpdateError = Update.errorString();
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (webUpdateAuthorized) Update.abort();
+    webUpdateError = "Upload aborted";
+  }
+}
+
+void handleUpdateDone() {
+  if (!webUpdateAuthorized) {
+    requireDevicePassword();
+    return;
+  }
+
+  if (webUpdateError.length() || Update.hasError()) {
+    String reason = webUpdateError.length() ? webUpdateError : String(Update.errorString());
+    if (Update.isRunning()) Update.abort();
+    server.send(500, "text/plain", "Update failed: " + reason);
+    drawUpdateProgress(0, "Update failed");
+    delay(2000);
+    pageDirty = true;
+    return;
+  }
+
+  server.send(200, "text/plain", "Update installed. Deskbuddy is restarting...");
+  drawUpdateProgress(100, "Done. Restarting...");
+  delay(1000);
+  ESP.restart();
+}
+
+void handleDevicePassword() {
+  String current = server.arg("current");
+  String next    = server.arg("newpass");
+  String confirm = server.arg("confirm");
+  bool turnOff   = server.hasArg("disable");
+
+  String result;
+  if (devicePassword.length() > 0 && current != devicePassword) {
+    result = "wrong";
+  } else if (turnOff) {
+    devicePassword = "";
+    result = "off";
+  } else if (next.length() < 8) {
+    result = "short";
+  } else if (next != confirm) {
+    result = "mismatch";
+  } else {
+    devicePassword = next;
+    result = "saved";
+  }
+
+  if (result == "saved" || result == "off") {
+    prefs.putString("devPass", devicePassword);
+    restartNetworkServices();
+  }
+
+  server.sendHeader("Location", "/?dev=" + result + "#network");
+  server.send(303);
+}
+
+void handleForgetWiFi() {
+  if (devicePassword.length() > 0 && server.arg("current") != devicePassword) {
+    server.sendHeader("Location", "/?dev=wrong#network");
+    server.send(303);
+    return;
+  }
+
+  String body;
+  body += "<h1>WiFi forgotten</h1>";
+  body += "<p>Deskbuddy is restarting into setup mode. On your phone or laptop, join the WiFi network <b>";
+  body += SETUP_AP_NAME;
+  body += "</b> and choose your new network. If the setup page does not open by itself, go to <b>http://192.168.4.1</b>.</p>";
+  server.send(200, "text/html; charset=utf-8", simplePage("WiFi forgotten", body));
+
+  delay(1000);
+  WiFiManager wm;
+  wm.resetSettings();
+  ESP.restart();
+}
+
+// =========================================================
+// WEB: AI USAGE API
+// =========================================================
+// POST /api/usage with JSON:
+// {"rows":[{"label":"Claude","percent":23.5,"percent2":41,"text":"24%"}, ...]}
+// percent/percent2 are 0-100 (leave out if unknown); text is optional.
+// Needs the device password (HTTP basic auth, user "admin") when one is set.
+void handleUsagePost() {
+  if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    return;
+  }
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing JSON body\"}");
+    return;
+  }
+
+  StaticJsonDocument<1536> doc;
+  if (deserializeJson(doc, server.arg("plain"))) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid JSON\"}");
+    return;
+  }
+  JsonArray rows = doc["rows"];
+  if (rows.isNull()) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"rows missing\"}");
+    return;
+  }
+
+  int count = 0;
+  for (JsonObject r : rows) {
+    if (count >= USAGE_MAX_ROWS) break;
+    UsageRow& row = usageRows[count];
+
+    row.label = String((const char*)(r["label"] | "?"));
+    if (row.label.length() > 9) row.label = row.label.substring(0, 9);
+    row.percent  = r["percent"].isNull()  ? -1.0f : constrain(r["percent"].as<float>(), 0.0f, 100.0f);
+    row.percent2 = r["percent2"].isNull() ? -1.0f : constrain(r["percent2"].as<float>(), 0.0f, 100.0f);
+
+    row.text = String((const char*)(r["text"] | ""));
+    if (row.text.length() == 0) {
+      row.text = row.percent >= 0 ? String((int)lroundf(row.percent)) + "%" : String("--");
+    }
+    if (row.text.length() > 6) row.text = row.text.substring(0, 6);
+    // These strings are echoed back as JSON by GET /api/usage.
+    row.label.replace("\"", "'");
+    row.label.replace("\\", "/");
+    row.text.replace("\"", "'");
+    row.text.replace("\\", "/");
+    count++;
+  }
+
+  usageRowCount = count;
+  usageReceivedMs = millis();
+  clearHomeSlotCaches();
+  server.send(200, "application/json", "{\"ok\":true,\"rows\":" + String(count) + "}");
+}
+
+void handleUsageGet() {
+  String json = "{\"rows\":[";
+  for (int i = 0; i < usageRowCount; i++) {
+    if (i) json += ",";
+    json += "{\"label\":\"" + usageRows[i].label + "\",\"percent\":" + String(usageRows[i].percent, 1) +
+            ",\"percent2\":" + String(usageRows[i].percent2, 1) + ",\"text\":\"" + usageRows[i].text + "\"}";
+  }
+  json += "],\"age_sec\":";
+  json += usageRowCount ? String((millis() - usageReceivedMs) / 1000UL) : String("null");
+  json += "}";
+  server.send(200, "application/json", json);
+}
+
 void setupWebServer() {
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/api/usage", HTTP_POST, handleUsagePost);
+  server.on("/api/usage", HTTP_GET, handleUsageGet);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+  server.on("/device", HTTP_POST, handleDevicePassword);
+  server.on("/wifireset", HTTP_POST, handleForgetWiFi);
   server.begin();
 }
 
@@ -2562,49 +2998,247 @@ void waitForNtpTime() {
   }
 }
 
+// =========================================================
+// WIFI SETUP PORTAL / OTA SCREENS
+// =========================================================
+void drawInfoScreen(const char* title) {
+  tft.fillScreen(COL_BG);
+  tft.fillRect(0, 0, SCREEN_W, TOPBAR_H, COL_PANEL_ALT);
+  tft.drawFastHLine(0, TOPBAR_H - 1, SCREEN_W, COL_STROKE);
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextColor(COL_TEXT, COL_PANEL_ALT);
+  tft.drawString(title, 10, 9, 2);
+}
+
+void showSetupPortalScreen() {
+  setBacklight(BL_FULL);
+  drawInfoScreen("WiFi setup");
+  drawCard(8, 44, 224, 228, true);
+
+  tft.setTextColor(COL_DIM, COL_PANEL);
+  tft.drawString("1. On your phone, join WiFi:", 18, 56, 2);
+  tft.setTextColor(COL_ACCENT, COL_PANEL);
+  tft.drawString(SETUP_AP_NAME, 18, 78, 4);
+
+  tft.setTextColor(COL_TEXT, COL_PANEL);
+  tft.drawString("2. A setup page opens.", 18, 116, 2);
+  tft.setTextColor(COL_DIM, COL_PANEL);
+  tft.drawString("If not, browse to", 30, 136, 2);
+  tft.setTextColor(COL_ACCENT, COL_PANEL);
+  tft.drawString("192.168.4.1", 30, 154, 2);
+
+  tft.setTextColor(COL_TEXT, COL_PANEL);
+  tft.drawString("3. Pick your network,", 18, 182, 2);
+  tft.drawString("    enter the password, save.", 18, 200, 2);
+
+  tft.setTextColor(COL_DIM, COL_PANEL);
+  tft.drawString("Closes after " + String(SETUP_PORTAL_TIMEOUT_SEC / 60) + " min if unused.", 18, 240, 2);
+}
+
+void showUpdateScreen(const String& source) {
+  wakeDisplay();
+  drawInfoScreen("Firmware update");
+  drawCard(8, 44, 224, 160, true);
+  tft.setTextColor(COL_TEXT, COL_PANEL);
+  tft.drawString("Updating Deskbuddy", 18, 58, 4);
+  tft.setTextColor(COL_DIM, COL_PANEL);
+  tft.drawString("Via " + source, 18, 90, 2);
+  tft.setTextColor(COL_YELLOW, COL_PANEL);
+  tft.drawString("Do not unplug.", 18, 110, 2);
+}
+
+// percent < 0 means the total size is unknown; detail is shown under the bar.
+void drawUpdateProgress(int percent, const String& detail) {
+  const int bx = 18, by = 140, bw = 204, bh = 14;
+  tft.drawRoundRect(bx, by, bw, bh, 6, COL_STROKE);
+  if (percent >= 0) {
+    int fillW = (bw - 4) * constrain(percent, 0, 100) / 100;
+    tft.fillRoundRect(bx + 2, by + 2, fillW, bh - 4, 4, COL_ACCENT);
+  }
+  tft.fillRect(bx, by + bh + 6, bw, 18, COL_PANEL);
+  tft.setTextColor(COL_TEXT, COL_PANEL);
+  String text = detail.length() ? detail : String(percent) + "%";
+  tft.drawString(text, bx, by + bh + 6, 2);
+}
+
+// =========================================================
+// WIFI / NETWORK SERVICES
+// =========================================================
+void configureWiFiManager(WiFiManager& wm) {
+  wm.setHostname(DEVICE_HOSTNAME);
+  wm.setTitle("Deskbuddy");
+  wm.setDarkMode(true);
+  wm.setConnectTimeout(20);
+  wm.setConfigPortalTimeout(SETUP_PORTAL_TIMEOUT_SEC);
+  // Only offer WiFi setup in the portal. The portal has no password, so its
+  // built-in firmware upload page must stay hidden.
+  static std::vector<const char*> menu = {"wifi", "exit"};
+  wm.setMenu(menu);
+  wm.setAPCallback([](WiFiManager*) { showSetupPortalScreen(); });
+}
+
+void startNetworkServices() {
+  if (!mdnsRunning && MDNS.begin(DEVICE_HOSTNAME)) {
+    MDNS.addService("http", "tcp", 80);
+    mdnsRunning = true;
+  }
+
+  // Network OTA (Arduino IDE / PlatformIO) only runs when a device password is set.
+  if (!otaRunning && devicePassword.length() > 0) {
+    ArduinoOTA.setHostname(DEVICE_HOSTNAME);
+    ArduinoOTA.setPassword(devicePassword.c_str());
+    ArduinoOTA.setMdnsEnabled(false);  // mDNS is managed above
+    ArduinoOTA.onStart([]() { showUpdateScreen("network upload"); });
+    ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+      static int lastPercent = -1;
+      int percent = total ? (int)((progress * 100ULL) / total) : -1;
+      if (percent != lastPercent) {
+        lastPercent = percent;
+        drawUpdateProgress(percent, "");
+      }
+    });
+    ArduinoOTA.onEnd([]() { drawUpdateProgress(100, "Done. Restarting..."); });
+    ArduinoOTA.onError([](ota_error_t error) {
+      String reason = "Update failed";
+      if (error == OTA_AUTH_ERROR) reason = "Wrong password";
+      else if (error == OTA_BEGIN_ERROR) reason = "Not enough space";
+      else if (error == OTA_CONNECT_ERROR || error == OTA_RECEIVE_ERROR) reason = "Connection lost";
+      drawUpdateProgress(0, reason);
+      delay(3000);
+      pageDirty = true;
+    });
+    ArduinoOTA.begin();
+    if (mdnsRunning) MDNS.enableArduino(3232, true);
+    otaRunning = true;
+  }
+}
+
+void stopNetworkServices() {
+  if (otaRunning) {
+    ArduinoOTA.end();
+    otaRunning = false;
+  }
+  if (mdnsRunning) {
+    MDNS.end();
+    mdnsRunning = false;
+  }
+}
+
+void restartNetworkServices() {
+  stopNetworkServices();
+  if (wifiEnabled && WiFi.status() == WL_CONNECTED) startNetworkServices();
+}
+
 void beginWiFiConnect() {
   if (!wifiEnabled) {
-    WiFi.disconnect(true, true);
+    WiFi.disconnect(true, false);  // turn the radio off but keep saved credentials
     WiFi.mode(WIFI_OFF);
     wifiConnectInProgress = false;
     return;
   }
 
+  WiFi.setHostname(DEVICE_HOSTNAME);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.begin();  // uses the credentials saved by the setup portal
   wifiConnectInProgress = true;
   wifiConnectStartedMs = millis();
 }
 
-void connectWiFi(bool waitForConnection = true) {
-  beginWiFiConnect();
-  if (!waitForConnection) return;
-
-  unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
-    delay(200);
-  }
-  wifiConnectInProgress = false;
-}
-
-void updateWiFiConnectionState() {
-  if (!wifiEnabled || !wifiConnectInProgress) return;
-
-  wl_status_t status = WiFi.status();
-  if (status == WL_CONNECTED) {
-    wifiConnectInProgress = false;
-    ensureSunTimesForToday();
-    ensureWeather();
-    ensureKpIndex();
-    dataDirty = true;
-    pageDirty = true;
+void connectWiFiAtBoot() {
+  if (!wifiEnabled) {
+    beginWiFiConnect();
     return;
   }
 
-  if (millis() - wifiConnectStartedMs >= WIFI_CONNECT_TIMEOUT_MS) {
+  WiFi.setHostname(DEVICE_HOSTNAME);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+
+  WiFiManager wm;
+  configureWiFiManager(wm);
+
+  // With saved credentials, never hold boot in the portal: after a power cut the
+  // router may still be starting. Deskbuddy keeps retrying in the background, and
+  // the Status page can open the portal if the saved network is really gone.
+  bool hasSavedWiFi = wm.getWiFiIsSaved();
+  wm.setEnableConfigPortal(!hasSavedWiFi);
+
+  if (!wm.autoConnect(SETUP_AP_NAME)) {
+    WiFi.mode(WIFI_STA);
+    if (hasSavedWiFi) beginWiFiConnect();
+  }
+  lastWifiRetryMs = millis();
+}
+
+// Opens the setup portal from the running device (Status page). Blocks until the
+// user saves a network or the portal times out.
+void runSetupPortalNow() {
+  server.stop();  // the portal needs port 80
+  stopNetworkServices();
+
+  WiFiManager wm;
+  configureWiFiManager(wm);
+  bool ok = wm.startConfigPortal(SETUP_AP_NAME);
+
+  WiFi.mode(WIFI_STA);
+  if (!ok) beginWiFiConnect();
+  server.begin();
+
+  wifiWasConnected = false;
+  lastWifiRetryMs = millis();
+  lastInteractionMs = millis();
+  pageDirty = true;
+}
+
+void onWiFiConnected() {
+  startNetworkServices();
+  ensureSunTimesForToday();
+  ensureWeather();
+  ensureKpIndex();
+  dataDirty = true;
+  pageDirty = true;
+
+  Serial.print("Deskbuddy web: http://");
+  Serial.print(WiFi.localIP());
+  Serial.print("  or  http://");
+  Serial.print(DEVICE_HOSTNAME);
+  Serial.println(".local");
+}
+
+void updateWiFiConnectionState() {
+  if (!wifiEnabled) return;
+
+  bool connected = WiFi.status() == WL_CONNECTED;
+
+  if (connected && !wifiWasConnected) {
+    wifiWasConnected = true;
     wifiConnectInProgress = false;
+    onWiFiConnected();
+    return;
+  }
+
+  if (!connected && wifiWasConnected) {
+    wifiWasConnected = false;
+    lastWifiRetryMs = millis();
     pageDirty = true;
+  }
+
+  if (connected) return;
+
+  if (wifiConnectInProgress) {
+    if (millis() - wifiConnectStartedMs >= WIFI_CONNECT_TIMEOUT_MS) {
+      wifiConnectInProgress = false;
+      lastWifiRetryMs = millis();
+      pageDirty = true;
+    }
+    return;
+  }
+
+  // Not connected and not trying: retry the saved network every so often.
+  if (millis() - lastWifiRetryMs >= WIFI_RETRY_INTERVAL_MS) {
+    lastWifiRetryMs = millis();
+    beginWiFiConnect();
   }
 }
 
@@ -2613,8 +3247,10 @@ void setWifiEnabled(bool enabled) {
   prefs.putBool("wifiEnabled", wifiEnabled);
 
   if (!wifiEnabled) {
+    stopNetworkServices();
     wifiConnectInProgress = false;
-    WiFi.disconnect(true, true);
+    wifiWasConnected = false;
+    WiFi.disconnect(true, false);  // keep saved credentials
     WiFi.mode(WIFI_OFF);
   } else {
     beginWiFiConnect();
@@ -2654,7 +3290,7 @@ void setup() {
   ts.setRotation(ROT);
 
   tft.drawString("Connecting WiFi...", 10, 34, 2);
-  connectWiFi(true);
+  connectWiFiAtBoot();
 
   tft.drawString("Syncing time...", 10, 58, 2);
   configTzTime(timezonePosixByKey(timezoneKey),
@@ -2676,13 +3312,11 @@ void setup() {
 
   lastClockTick = millis();
   lastDataTick = millis();
-
-  Serial.print("Deskbuddy web: http://");
-  Serial.println(WiFi.localIP());
 }
 
 void loop() {
   server.handleClient();
+  if (otaRunning) ArduinoOTA.handle();
   updateWiFiConnectionState();
   updateFocusTimerState();
   updateTimerDoneDialogState();
