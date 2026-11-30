@@ -9,6 +9,14 @@ void drawCard(int x, int y, int w, int h, bool accent) {
   tft.drawRoundRect(x, y, w, h, 10, accent ? COL_ACCENT : COL_STROKE);
 }
 
+namespace {
+// The compact clock sits right of the title, left of the sleep button.
+const int TOPBAR_CLOCK_RIGHT = SCREEN_W - 25 - 6 - 8;
+int topBarTitleRight = 0;     // where the title text ends
+int topBarClockLeft = 0;      // left edge of the clock last drawn (0 = none)
+uint32_t topBarClockHash = 0;
+}  // namespace
+
 void drawTopBar(const String& title) {
   tft.fillRect(0, 0, SCREEN_W, TOPBAR_H, COL_PANEL_ALT);
   tft.drawFastHLine(0, TOPBAR_H - 1, SCREEN_W, COL_STROKE);
@@ -16,6 +24,9 @@ void drawTopBar(const String& title) {
   tft.setTextDatum(TL_DATUM);
   tft.setTextColor(COL_TEXT, COL_PANEL_ALT);
   tft.drawString(title, 10, 9, 2);
+  topBarTitleRight = 10 + tft.textWidth(title, 2);
+  topBarClockLeft = 0;
+  topBarClockHash = 0;
 
   const int bs = 25;
   const int bx = SCREEN_W - bs - 6;
@@ -33,6 +44,34 @@ void drawTopBar(const String& title) {
   tft.drawCircle(cx, cy + 1, 6, fg);
   tft.drawFastHLine(cx - 4, cy - 5, 9, bg);
   tft.drawFastVLine(cx, cy - 7, 6, fg);
+}
+
+// Shows the time in the title bar (show = true) or clears it. Skipped when the
+// clock is unset or wouldn't fit next to a long title. Call every second.
+void updateTopBarClock(bool show) {
+  time_t now = time(nullptr);
+  String text;
+  if (show && now > 1600000000) {  // the clock has been set
+    struct tm tmNow;
+    localtime_r(&now, &tmNow);
+    text = formatClockParts(tmNow, false);
+    if (TOPBAR_CLOCK_RIGHT - tft.textWidth(text, 2) < topBarTitleRight + 10) text = "";
+  }
+  uint32_t hash = textHash(text + "|" + String(COL_ACCENT) + "|" + String(COL_PANEL_ALT));
+  if (hash == topBarClockHash) return;
+  topBarClockHash = hash;
+
+  int left = text.length() ? TOPBAR_CLOCK_RIGHT - tft.textWidth(text, 2) : TOPBAR_CLOCK_RIGHT;
+  int clearLeft = topBarClockLeft ? min(left, topBarClockLeft) : left;
+  if (clearLeft < TOPBAR_CLOCK_RIGHT) {
+    tft.fillRect(clearLeft, 1, TOPBAR_CLOCK_RIGHT - clearLeft + 1, TOPBAR_H - 2, COL_PANEL_ALT);
+  }
+  topBarClockLeft = text.length() ? left : 0;
+  if (!text.length()) return;
+  tft.setTextDatum(TR_DATUM);
+  tft.setTextColor(COL_ACCENT, COL_PANEL_ALT);
+  tft.drawString(text, TOPBAR_CLOCK_RIGHT, 9, 2);
+  tft.setTextDatum(TL_DATUM);
 }
 
 void drawNavBar() {

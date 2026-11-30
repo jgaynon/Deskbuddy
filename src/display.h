@@ -3,6 +3,7 @@
 
 void drawCard(int x, int y, int w, int h, bool accent = false);
 void drawTopBar(const String& title);
+void updateTopBarClock(bool show);
 void drawNavBar();
 void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent = false);
 extern void (*spriteCaptureHook)(TFT_eSprite& spr);

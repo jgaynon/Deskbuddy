@@ -196,7 +196,7 @@ When a device password is set (section 10), saving the settings asks for it: use
 
 Deskbuddy has up to four widget screens. Each has three rows, and each row holds either two widgets or one full-width widget (the clock and the wide printer widget). On a new install, screen 1 is the clock with four widgets and screen 2 is the weather.
 
-On Deskbuddy, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
+On Deskbuddy, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. When the screen you're on has no clock widget, a small clock shows in the title bar instead. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
 
 The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), and Proxmox node, guests and storage (small or full width) (section 12).
 

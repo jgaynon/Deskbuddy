@@ -304,6 +304,13 @@ void updateCurrentPageDynamic() {
     return;
   }
 
+  // A small clock in the title bar whenever no clock widget is on screen.
+  bool clockWidgetShown = false;
+  if (currentPage == PAGE_HOME) {
+    for (HomeWidgetType cell : screens[currentScreen].cells) clockWidgetShown = clockWidgetShown || cell == HOME_WIDGET_CLOCK;
+  }
+  updateTopBarClock(!clockWidgetShown);
+
   switch (currentPage) {
     case PAGE_HOME:    updateHomeDynamic(); break;
     case PAGE_NOTES:   updateNotesDynamic(); break;
