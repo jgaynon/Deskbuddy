@@ -24,6 +24,7 @@ const char* printerStateLabel(const char* state);
 void printerService();
 void printerDisconnect();
 bool printerIsConnected();
+extern uint32_t printerLargestMessage;  // diagnostics: bytes
 
 // Called from loop(): returns true once per finished or failed print.
 bool takePrinterAlert(char* title, size_t titleSize, char* detail, size_t detailSize);

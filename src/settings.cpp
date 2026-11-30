@@ -173,6 +173,7 @@ void loadIntegrations() {
   loadString("sabKey", cfg.sabKey, sizeof(cfg.sabKey));
   lockData();
   integrations = cfg;
+  integrationsVersion++;
   unlockData();
 }
 
@@ -192,6 +193,20 @@ void saveIntegrations(const IntegrationConfig& cfg) {
   prefs.putString("scrHost", cfg.scrutinyHost);
   prefs.putString("sabHost", cfg.sabHost);
   prefs.putString("sabKey", cfg.sabKey);
+}
+
+// The fetch task's copy of the settings, refreshed only when they change
+// (it is read many times a second).
+const IntegrationConfig& fetchConfig() {
+  static IntegrationConfig cached;
+  static uint32_t seen = UINT32_MAX;
+  lockData();
+  if (seen != integrationsVersion) {
+    cached = integrations;
+    seen = integrationsVersion;
+  }
+  unlockData();
+  return cached;
 }
 
 IntegrationConfig integrationsSnapshot() {

@@ -187,8 +187,7 @@ void printIntegrationsPanel(Print& page) {
   printSecretField(page, "API key", "sabKey", cfg.sabKey[0] != 0);
   page.print("</div></div>");
 
-  static AgileStatus agile;  // too big for the stack
-  agileSnapshot(agile);
+  AgileSummary agile = agileSummary();
   String agileGood = String("Connected, ") + agile.count + " prices";
   page.print("<div class='settings-block'><span class='settings-title'>Octopus Agile</span>");
   page.print("<div class='settings-desc'>Adds an <b>Energy</b> page with the price now, the cheapest two hours coming up, a chart of the prices Octopus has published, and the grid's carbon intensity for your region. Your region is the one on your bill (or look up your postcode on Octopus's site). No account details are needed.</div>");
@@ -600,6 +599,7 @@ void handleSave() {
   takeField("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret), true);
   lockData();
   integrations = cfg;
+  integrationsVersion++;
   unlockData();
 
   for (int i = 0; i < 6; i++) {

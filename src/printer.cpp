@@ -11,7 +11,12 @@
 namespace {
 
 constexpr uint16_t MQTT_PORT = 8883;
-constexpr uint16_t MQTT_BUFFER_BYTES = 20480;  // a full status report is several KB
+// The largest message is the full status report: ~3.5 KB on an A1, more with an
+// AMS. Anything bigger than the buffer is dropped, so keep a good margin.
+constexpr uint16_t MQTT_BUFFER_BYTES = 10240;
+}  // namespace
+uint32_t printerLargestMessage = 0;
+namespace {
 constexpr unsigned long PUSHALL_INTERVAL_MS = 30UL * 60UL * 1000UL;
 constexpr unsigned long RETRY_MIN_MS = 30UL * 1000UL;
 constexpr unsigned long RETRY_MAX_MS = 5UL * 60UL * 1000UL;
@@ -75,6 +80,7 @@ void noteStateChange(const char* state, const char* job) {
 // Reports are partial: only the fields that changed are included.
 void onMessage(char* topic, byte* payload, unsigned int length) {
   (void)topic;
+  if (length > printerLargestMessage) printerLargestMessage = length;
   JsonDocument filter;
   JsonObject wanted = filter["print"].to<JsonObject>();
   for (const char* key : {"gcode_state", "mc_percent", "mc_remaining_time", "layer_num",
@@ -184,7 +190,7 @@ void printerDisconnect() {
 }
 
 void printerService() {
-  IntegrationConfig cfg = integrationsSnapshot();
+  const IntegrationConfig& cfg = fetchConfig();
   bool configured = cfg.bblHost[0] && cfg.bblSerial[0] && cfg.bblCode[0];
 
   // Settings changed: start over with the new ones.

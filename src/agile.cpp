@@ -164,6 +164,24 @@ void fetchCarbon(char region) {
 
 }  // namespace
 
+AgileSummary agileSummary() {
+  AgileSummary s = {};
+  time_t now = time(nullptr);
+  lockData();
+  s.configured = status.configured;
+  s.ok = status.ok;
+  strlcpy(s.problem, status.problem, sizeof(s.problem));
+  s.count = status.count;
+  int i = agileSlotAt(status, now);
+  s.nowPrice = i >= 0 ? status.slots[i].price : NAN;
+  s.carbonCount = carbon.count;
+  strlcpy(s.carbonProblem, carbon.problem, sizeof(s.carbonProblem));
+  int c = carbonSlotAt(carbon, now);
+  s.carbonNow = c >= 0 ? carbon.slots[c].forecast : -1;
+  unlockData();
+  return s;
+}
+
 void carbonSnapshot(CarbonStatus& out) {
   lockData();
   out = carbon;
@@ -229,7 +247,7 @@ void agileRefreshNow() {
 }
 
 void ensureAgile() {
-  IntegrationConfig cfg = integrationsSnapshot();
+  const IntegrationConfig& cfg = fetchConfig();
   bool configured = cfg.agileRegion[0] != 0;
   lockData();
   if (status.configured != configured) {

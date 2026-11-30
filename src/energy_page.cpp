@@ -258,8 +258,7 @@ void drawCarbonCard() {
 }
 
 void drawChartPart(int part) {
-  sprSmall.setColorDepth(16);
-  if (!sprSmall.createSprite(CARD_W, CHART_PART_H)) spriteAllocFailed = true;
+  beginSprite(sprSmall, CARD_W, CHART_PART_H);
   drawChartInto(sprSmall, part * CHART_PART_H);
   pushSpriteAndDelete(sprSmall, CARD_X, CHART_Y + part * CHART_PART_H);
 }

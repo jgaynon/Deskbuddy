@@ -3,4 +3,5 @@
 #pragma once
 
 void startBackgroundFetcher();
+uint32_t fetcherStackFree();  // the fetch task's unused stack at its deepest, in bytes
 void requestFetchAll();  // refresh everything soon (after WiFi connects or settings change)

@@ -103,21 +103,43 @@ void drawNavBar() {
 
 bool spriteAllocFailed = false;
 
-void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent) {
+// Each card is drawn off-screen in a sprite that only exists while it is being
+// drawn. (Keeping one 31 KB buffer for good left too little memory for a second
+// TLS connection next to the printer's.) If memory is short, the sprite isn't
+// made, spriteAllocFailed is set and the caller draws again later.
+namespace {
+int cardW = 0;  // the card being drawn
+int cardH = 0;
+}  // namespace
+
+void beginSprite(TFT_eSprite& spr, int w, int h) {
+  cardW = w;
+  cardH = h;
   spr.setColorDepth(16);
-  if (!spr.createSprite(w, h)) spriteAllocFailed = true;
+  if (!spr.createSprite(w, h)) {
+    spriteAllocFailed = true;
+    return;
+  }
   spr.fillSprite(COL_BG);
+}
+
+int spriteCardW() { return cardW; }
+int spriteCardH() { return cardH; }
+
+void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent) {
+  beginSprite(spr, w, h);
   spr.fillRoundRect(0, 0, w, h, 10, COL_PANEL);
   spr.drawRoundRect(0, 0, w, h, 10, accent ? COL_ACCENT : COL_STROKE);
 }
 
-// When set, finished widget sprites go here instead of onto the screen (used by
-// the widget preview endpoint).
+// When set, finished cards go here instead of onto the screen (used by the
+// widget preview endpoint).
 void (*spriteCaptureHook)(TFT_eSprite& spr) = nullptr;
 
 void pushSpriteAndDelete(TFT_eSprite& spr, int x, int y) {
+  if (!spr.created()) return;
   if (spriteCaptureHook) spriteCaptureHook(spr);
-  else spr.pushSprite(x, y, COL_BG);
+  else spr.pushSprite(x, y, COL_BG);  // COL_BG corners are left transparent
   spr.deleteSprite();
 }
 

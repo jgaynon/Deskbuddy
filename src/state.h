@@ -11,8 +11,7 @@ extern const char* const FIRMWARE_BUILT;  // when state.cpp was last compiled (i
 
 // Hardware and services
 extern TFT_eSPI tft;
-extern TFT_eSprite sprClock;
-extern TFT_eSprite sprSmall;
+extern TFT_eSprite sprSmall;  // every card is drawn in this (see beginSprite)
 extern SPIClass touchSPI;
 extern XPT2046_Touchscreen ts;
 extern WebServer server;
@@ -44,6 +43,7 @@ extern ScreenConfig screens[SCREEN_COUNT];
 extern int screenRotateSec;  // 0 = don't rotate screens automatically
 extern uint32_t graphCells;  // cells showing a graph: bit screen * CELLS_PER_SCREEN + cell
 extern IntegrationConfig integrations;  // guard with dataMutex (the fetch task reads it)
+extern uint32_t integrationsVersion;    // goes up whenever integrations changes
 extern int timerPresetMin[6];
 extern bool flashModeEnabled;
 extern int sleepIntervalMin;

@@ -5,6 +5,9 @@ void drawCard(int x, int y, int w, int h, bool accent = false);
 void drawTopBar(const String& title);
 void updateTopBarClock(bool show);
 void drawNavBar();
+void beginSprite(TFT_eSprite& spr, int w, int h);  // make a w x h sprite, cleared to COL_BG
+int spriteCardW();
+int spriteCardH();
 void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent = false);
 // Set when a sprite couldn't be created (memory is short, e.g. while every
 // download runs at start-up). Callers clear it and draw again later.

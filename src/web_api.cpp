@@ -265,6 +265,10 @@ void handleInfoGet() {
   doc["free_heap"] = ESP.getFreeHeap();
   doc["largest_free_block"] = ESP.getMaxAllocHeap();
   doc["min_free_heap"] = ESP.getMinFreeHeap();
+  JsonObject diag = doc["diagnostics"].to<JsonObject>();
+  diag["fetcher_stack_free"] = fetcherStackFree();
+  diag["loop_stack_free"] = uxTaskGetStackHighWaterMark(nullptr);
+  diag["mqtt_largest_message"] = printerLargestMessage;
   doc["wifi_rssi"] = WiFi.RSSI();
 
   JsonObject data = doc["data"].to<JsonObject>();
@@ -362,21 +366,16 @@ void handleInfoGet() {
     dlj["paused"] = dl.paused;
   }
 
-  static AgileStatus agile;  // too big for the stack
-  agileSnapshot(agile);
+  AgileSummary agile = agileSummary();
   JsonObject ag = doc["agile"].to<JsonObject>();
   ag["configured"] = agile.configured;
   ag["ok"] = agile.ok;
   if (agile.problem[0]) ag["problem"] = agile.problem;
   ag["slots"] = agile.count;
-  int nowSlot = agileSlotAt(agile, time(nullptr));
-  if (nowSlot >= 0) ag["now_p"] = agile.slots[nowSlot].price;
-  static CarbonStatus carbonInfo;
-  carbonSnapshot(carbonInfo);
-  ag["carbon_slots"] = carbonInfo.count;
-  if (carbonInfo.problem[0]) ag["carbon_problem"] = carbonInfo.problem;
-  int carbonNow = carbonSlotAt(carbonInfo, time(nullptr));
-  if (carbonNow >= 0) ag["carbon_g"] = carbonInfo.slots[carbonNow].forecast;
+  if (!isnan(agile.nowPrice)) ag["now_p"] = agile.nowPrice;
+  ag["carbon_slots"] = agile.carbonCount;
+  if (agile.carbonProblem[0]) ag["carbon_problem"] = agile.carbonProblem;
+  if (agile.carbonNow >= 0) ag["carbon_g"] = agile.carbonNow;
 
   WeatherHistory wh;
   lockData();
@@ -409,7 +408,7 @@ WiFiClient previewClient;
 
 // Streams a finished widget sprite to previewClient as a 24-bit BMP.
 void sendSpriteAsBmp(TFT_eSprite& spr) {
-  const int w = spr.width(), h = spr.height();
+  const int w = spriteCardW(), h = spriteCardH();
   const uint32_t rowBytes = (w * 3 + 3) & ~3u;
   const uint32_t imageBytes = rowBytes * h;
   uint8_t header[54] = {'B', 'M'};

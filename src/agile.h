@@ -21,6 +21,19 @@ struct AgileStatus {
 };
 
 void agileSnapshot(AgileStatus& out);
+
+// The few numbers /api/info and the settings page need, without copying every slot.
+struct AgileSummary {
+  bool configured;
+  bool ok;
+  char problem[24];
+  int count;
+  float nowPrice;     // NAN = no price for now
+  int carbonCount;
+  char carbonProblem[24];
+  int carbonNow;      // gCO2/kWh, -1 = unknown
+};
+AgileSummary agileSummary();
 bool agileConfigured();
 int agileSlotAt(const AgileStatus& s, time_t t);  // index of the slot containing t, or -1
 uint16_t agilePriceColor(float pence);

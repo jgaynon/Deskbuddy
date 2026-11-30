@@ -4,7 +4,6 @@
 const char* const FIRMWARE_BUILT = __DATE__ " " __TIME__;
 
 TFT_eSPI tft;
-TFT_eSprite sprClock = TFT_eSprite(&tft);
 TFT_eSprite sprSmall = TFT_eSprite(&tft);
 SPIClass touchSPI(VSPI);
 XPT2046_Touchscreen ts(TOUCH_CS_PIN);
@@ -34,6 +33,7 @@ ScreenConfig screens[SCREEN_COUNT];  // filled by loadStoredSettings()
 int screenRotateSec = 0;
 uint32_t graphCells = 0;
 IntegrationConfig integrations = {};
+uint32_t integrationsVersion = 0;
 int timerPresetMin[6] = {1, 5, 10, 15, 25, 30};
 bool flashModeEnabled = false;
 int sleepIntervalMin = 10;

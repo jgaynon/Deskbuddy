@@ -147,7 +147,7 @@ void proxmoxRefreshNow() {
 }
 
 void ensureProxmox() {
-  IntegrationConfig cfg = integrationsSnapshot();
+  const IntegrationConfig& cfg = fetchConfig();
   bool configured = cfg.pveHost[0] && cfg.pveTokenId[0] && cfg.pveSecret[0];
   lockData();
   if (status.configured != configured) {

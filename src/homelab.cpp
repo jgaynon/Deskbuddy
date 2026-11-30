@@ -211,7 +211,7 @@ void homelabRefreshNow() {
 }
 
 void ensureScrutiny() {
-  IntegrationConfig cfg = integrationsSnapshot();
+  const IntegrationConfig& cfg = fetchConfig();
   bool configured = cfg.scrutinyHost[0] != 0;
   lockData();
   if (disks.configured != configured) disks = DiskStatus{};
@@ -224,7 +224,7 @@ void ensureScrutiny() {
 }
 
 void ensureDownloads() {
-  IntegrationConfig cfg = integrationsSnapshot();
+  const IntegrationConfig& cfg = fetchConfig();
   bool configured = cfg.sabHost[0] && cfg.sabKey[0];
   bool force = refreshRequested;
   refreshRequested = false;  // ensureScrutiny runs first and has seen it

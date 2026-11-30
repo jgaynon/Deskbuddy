@@ -71,35 +71,35 @@ void drawClockWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   if (!force && textHash(combined) == cache) return;
   cache = textHash(combined);
 
-  makeSpriteCard(sprClock, w, h, true);
+  makeSpriteCard(sprSmall, w, h, true);
 
-  sprClock.setTextDatum(TL_DATUM);
+  sprSmall.setTextDatum(TL_DATUM);
 
-  sprClock.setTextColor(COL_TEXT, COL_PANEL);
+  sprSmall.setTextColor(COL_TEXT, COL_PANEL);
   if (use12HourClock()) {
     int splitAt = timeBuf.lastIndexOf(' ');
     String clockMain = splitAt > 0 ? timeBuf.substring(0, splitAt) : timeBuf;
     String clockSuffix = splitAt > 0 ? timeBuf.substring(splitAt + 1) : "";
-    sprClock.drawString(clockMain, 10, 11, 4);
+    sprSmall.drawString(clockMain, 10, 11, 4);
     if (clockSuffix.length() > 0) {
-      int suffixX = 10 + sprClock.textWidth(clockMain, 4) + 4;
-      sprClock.drawString(clockSuffix, suffixX, 18, 2);
+      int suffixX = 10 + sprSmall.textWidth(clockMain, 4) + 4;
+      sprSmall.drawString(clockSuffix, suffixX, 18, 2);
     }
   } else {
-    sprClock.drawString(timeBuf, 10, 11, 4);
+    sprSmall.drawString(timeBuf, 10, 11, 4);
   }
 
-  sprClock.setTextColor(COL_DIM, COL_PANEL);
-  sprClock.drawString(dateBuf, 10, 45, 2);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString(dateBuf, 10, 45, 2);
 
-  drawCleanSunIcon(sprClock, 151, 22, COL_ACCENT);
-  drawMoonIcon(sprClock, 151, 50, COL_ACCENT);
+  drawCleanSunIcon(sprSmall, 151, 22, COL_ACCENT);
+  drawMoonIcon(sprSmall, 151, 50, COL_ACCENT);
 
-  sprClock.setTextColor(COL_ACCENT, COL_PANEL);
-  sprClock.drawString(sr, 165, 15, 2);
-  sprClock.drawString(ss, 165, 43, 2);
+  sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
+  sprSmall.drawString(sr, 165, 15, 2);
+  sprSmall.drawString(ss, 165, 43, 2);
 
-  pushSpriteAndDelete(sprClock, x, y);
+  pushSpriteAndDelete(sprSmall, x, y);
 }
 
 void drawMetricSprite(int x, int y, int w, int h, const char* label, const String& value, uint32_t& cache, bool force, const String& detail) {

@@ -128,7 +128,7 @@ void piholeRefreshNow() {
 }
 
 void ensurePihole() {
-  IntegrationConfig cfg = integrationsSnapshot();
+  const IntegrationConfig& cfg = fetchConfig();
   bool configured = cfg.piholeHost[0] != 0;
   lockData();
   if (status.configured != configured) {

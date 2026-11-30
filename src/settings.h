@@ -28,6 +28,7 @@ void loadScreens();
 void loadIntegrations();
 void saveIntegrations(const IntegrationConfig& cfg);
 IntegrationConfig integrationsSnapshot();
+const IntegrationConfig& fetchConfig();  // fetch task only
 void lockData();    // take dataMutex
 void unlockData();  // give dataMutex
 

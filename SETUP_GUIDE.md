@@ -214,7 +214,7 @@ Deskbuddy collects the Proxmox and PC history itself, so after a restart those g
 
 ### Endpoints for scripts
 
-- `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, the latest weather and Kp values, the printer, Proxmox, PC and Agile status, and each screen's widgets (`*` marks one showing its graph)
+- `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, the latest weather and Kp values, the printer, Proxmox, PC and Agile status, each screen's widgets (`*` marks one showing its graph), and `diagnostics`: the background task's and the screen loop's unused stack at their deepest, and the largest printer message so far
 - `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide`, `pc`, `pihole`, `disks` and `downloads`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, `part=1` and `part=2` the two halves of its chart, and `part=3` the carbon strip (add `&demo=1` for sample prices)
 
 ## 10. Firmware Updates Over WiFi (OTA)
