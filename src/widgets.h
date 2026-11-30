@@ -19,6 +19,7 @@ void drawMoonWidget(int x, int y, int w, int h, uint32_t& cache, bool force = fa
 void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force = false);
 
 // widgets_lab.cpp: other devices on the network
+extern bool printerDemo;  // /api/widget?demo=1: draw a sample print
 void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, bool wide);
 void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);

@@ -368,7 +368,9 @@ void handleWidgetPreview() {
   previewClient = server.client();
   spriteCaptureHook = sendSpriteAsBmp;
   uint32_t scratchCache = 0;
+  printerDemo = server.arg("demo") == "1";
   drawWidget(type, 0, 0, w, h, scratchCache, true);
+  printerDemo = false;
   spriteCaptureHook = nullptr;
   previewClient = WiFiClient();
 }

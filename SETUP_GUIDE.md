@@ -203,7 +203,7 @@ The widgets: clock, week number, timer (tap it to start one), rain, outdoor temp
 ### Endpoints for scripts
 
 - `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, and the latest weather and Kp values
-- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage` and `pvestoragewide`
+- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage` and `pvestoragewide`. Add `&demo=1` to the printer widgets to see how they look during a print
 
 ## 10. Firmware Updates Over WiFi (OTA)
 

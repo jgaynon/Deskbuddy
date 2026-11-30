@@ -42,32 +42,6 @@ String fitText(TFT_eSprite& spr, const String& text, int font, int maxW) {
   return cut + "..";
 }
 
-// Splits text into two lines at a space so each fits in maxW pixels; the
-// second line is shortened with ".." if the text is still too long.
-void wrapTwoLines(TFT_eSprite& spr, const String& text, int font, int maxW, String& line1, String& line2) {
-  line2 = "";
-  if (spr.textWidth(text, font) <= maxW) {
-    line1 = text;
-    return;
-  }
-  int cut = -1;
-  for (int i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) {
-    if (spr.textWidth(text.substring(0, i), font) > maxW) break;
-    cut = i;
-  }
-  if (cut < 0) {  // no space early enough: break mid-word
-    cut = 1;
-    while (cut < (int)text.length() && spr.textWidth(text.substring(0, cut + 1), font) <= maxW) cut++;
-    line1 = text.substring(0, cut);
-    line2 = text.substring(cut);
-  } else {
-    line1 = text.substring(0, cut);
-    line2 = text.substring(cut + 1);
-  }
-  line2.trim();
-  line2 = fitText(spr, line2, font, maxW);
-}
-
 // The big value: font 4 when it fits, otherwise the smaller font 2.
 // Returns the width it used.
 int drawBigValue(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color) {
@@ -107,17 +81,33 @@ bool unchanged(const String& key, uint32_t& cache, bool force) {
 // =========================================================
 // 3D PRINTER
 // =========================================================
+// A print shown by /api/widget?type=printerwide&demo=1, so the printing
+// layout can be checked while the printer is idle.
+static PrinterStatus demoPrinterStatus() {
+  PrinterStatus p = {};
+  p.configured = p.connected = p.hasData = true;
+  strlcpy(p.state, "RUNNING", sizeof(p.state));
+  p.percent = 42;
+  p.remainingMin = 83;
+  p.layer = 57;
+  p.totalLayers = 136;
+  p.nozzleC = 220;
+  p.bedC = 65;
+  return p;
+}
+
+bool printerDemo = false;
+
 void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, bool wide) {
-  PrinterStatus p = printerSnapshot();
+  PrinterStatus p = printerDemo ? demoPrinterStatus() : printerSnapshot();
   bool online = p.connected && p.hasData;
   bool active = online && printerJobActive(p.state);
-  bool ended = online && (strcmp(p.state, "FINISH") == 0 || strcmp(p.state, "FAILED") == 0);
 
-  String big, detail, detail2;
-  String title = "Printer";
-  String temps = online ? "N " + formatDisplayTemp(p.nozzleC) + "  B " + formatDisplayTemp(p.bedC) : "";
+  String big, detail, detail2, layers;
   uint16_t bigColor = COL_TEXT;
   float progress = -1;
+  String nozzle = online ? formatDisplayTemp(p.nozzleC) : "";
+  String bed = online ? formatDisplayTemp(p.bedC) : "";
 
   if (!p.configured) {
     big = "Not set up";
@@ -133,60 +123,88 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
   } else if (active) {
     big = String(p.percent) + "%";
     progress = p.percent;
-    if (strcmp(p.state, "PAUSE") == 0) detail = "Paused";
+    bool paused = strcmp(p.state, "PAUSE") == 0;
+    if (paused) detail = "Paused";
     else if (p.remainingMin > 0) detail = durationText(p.remainingMin) + " left";
     else detail = printerStateLabel(p.state);
-    if (p.totalLayers > 0) detail2 = "Layer " + String(p.layer) + "/" + String(p.totalLayers);
-    if (wide && p.job[0]) title = p.job;
+    if (wide) {
+      // The finish time follows the clock format setting.
+      if (!paused && p.remainingMin > 0) {
+        detail2 = "Ends " + formatMinuteOfDay((minutesNowLocal() + p.remainingMin) % 1440);
+      }
+      if (p.totalLayers > 0) layers = String(p.layer) + "/" + String(p.totalLayers);
+    }
   } else {
     big = printerStateLabel(p.state);
     if (strcmp(p.state, "FINISH") == 0) bigColor = COL_GREEN;
     if (strcmp(p.state, "FAILED") == 0) bigColor = COL_RED;
-    // The job name only fits on the full-width widget.
-    detail = wide && ended && p.job[0] ? String(p.job) : temps;
+    if (!wide) detail = "N " + nozzle + "  B " + bed;
   }
+  if (!wide && active) detail2 = "";
 
-  String key = String(wide) + "|" + title + "|" + big + "|" + detail + "|" + detail2 + "|" + temps + "|" +
-               String(bigColor) + "|" + String(progress, 0);
+  String key = String(wide) + "|" + big + "|" + detail + "|" + detail2 + "|" + layers + "|" + nozzle + "|" + bed + "|" +
+               String(bigColor) + "|" + String(progress, 0) + "|" + String(active);
   if (unchanged(key, cache, force)) return;
 
   makeSpriteCard(sprSmall, w, h, true);
   sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString("Printer", 10, 8, 2);
 
   if (!wide) {
-    sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString("Printer", 10, 8, 2);
     drawBigValue(sprSmall, big, 10, 27, w - 20, bigColor);
     sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
     sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 53, 1);
     if (progress >= 0) drawUsageBar(sprSmall, 10, 63, w - 20, 3, progress, COL_ACCENT);
-  } else {
-    int cornerW = temps.length() ? sprSmall.textWidth(temps, 1) + 8 : 0;
-    sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString(fitText(sprSmall, title, 2, w - 20 - cornerW), 10, 8, 2);
-    if (temps.length()) {
-      sprSmall.setTextDatum(TR_DATUM);
-      sprSmall.drawString(temps, w - 10, 11, 1);
-      sprSmall.setTextDatum(TL_DATUM);
-    }
-    // The details start right after the big value, so long job names get
-    // as much room as possible, and wrap onto a second line.
-    int textX = 10 + drawBigValue(sprSmall, big, 10, 27, 100, bigColor) + 12;
-    int textW = w - 10 - textX;
-    String line1, line2;
-    if (detail2.length()) {
-      line1 = fitText(sprSmall, detail, 2, textW);
-      line2 = fitText(sprSmall, detail2, 2, textW);
-    } else {
-      wrapTwoLines(sprSmall, detail, 2, textW, line1, line2);
-    }
-    sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-    sprSmall.drawString(line1, textX, progress >= 0 ? 25 : 28, 2);
-    sprSmall.setTextColor(detail2.length() ? COL_ACCENT : COL_TEXT, COL_PANEL);
-    sprSmall.drawString(line2, textX, progress >= 0 ? 41 : 44, 2);
-    if (progress >= 0) drawUsageBar(sprSmall, 10, 60, w - 20, 5, progress, COL_ACCENT);
+    pushSpriteAndDelete(sprSmall, x, y);
+    return;
   }
 
+  int bigW = drawBigValue(sprSmall, big, 10, 27, 110, bigColor);
+
+  if (active) {
+    // Temperatures in the top corner, time left and finish time next to the
+    // percentage, the layer as a column on the right, and a progress bar.
+    sprSmall.setTextDatum(TR_DATUM);
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    sprSmall.drawString("N " + nozzle + "  B " + bed, w - 10, 11, 1);
+    int layersW = 0;
+    if (layers.length()) {
+      layersW = max(sprSmall.textWidth(layers, 2), sprSmall.textWidth("Layer", 1));
+      sprSmall.drawString("Layer", w - 10, 27, 1);
+      sprSmall.setTextColor(COL_TEXT, COL_PANEL);
+      sprSmall.drawString(layers, w - 10, 38, 2);
+    }
+    int textX = 10 + bigW + 14;
+    int textW = w - 10 - (layersW ? layersW + 10 : 0) - textX;
+    // "1h 23m left", or just "1h 23m" when that doesn't fit.
+    if (sprSmall.textWidth(detail, 2) > textW && detail.endsWith(" left")) detail.remove(detail.length() - 5);
+    sprSmall.setTextDatum(TL_DATUM);
+    sprSmall.setTextColor(COL_TEXT, COL_PANEL);
+    sprSmall.drawString(fitText(sprSmall, detail, 2, textW), textX, 26, 2);
+    sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
+    sprSmall.drawString(fitText(sprSmall, detail2, 1, textW), textX, 45, 1);
+    drawUsageBar(sprSmall, 10, 59, w - 20, 5, progress, COL_ACCENT);
+  } else if (online) {
+    // Idle, done or failed: nozzle and bed temperatures as two columns.
+    const char* labels[2] = {"Nozzle", "Bed"};
+    String values[2] = {nozzle, bed};
+    const int colW = 58;
+    for (int i = 0; i < 2; i++) {
+      int right = w - 10 - (1 - i) * colW;
+      sprSmall.setTextDatum(TR_DATUM);
+      sprSmall.setTextColor(COL_DIM, COL_PANEL);
+      sprSmall.drawString(labels[i], right, 27, 1);
+      sprSmall.setTextColor(COL_TEXT, COL_PANEL);
+      sprSmall.drawString(values[i], right, 38, 2);
+    }
+  } else if (detail.length()) {
+    sprSmall.setTextDatum(TR_DATUM);
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    sprSmall.drawString(fitText(sprSmall, detail, 2, w - 30 - bigW), w - 10, 32, 2);
+  }
+
+  sprSmall.setTextDatum(TL_DATUM);
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
