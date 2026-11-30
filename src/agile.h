@@ -28,3 +28,27 @@ String agilePriceText(float pence);  // "23.7p"
 void ensureAgile();       // fetch task
 void agileRefreshNow();
 const char* agileRegionName(char region);
+
+// Grid carbon intensity (National Grid ESO, carbonintensity.org.uk) for the
+// same region as the Agile tariff: a forecast for each half hour of the next day.
+constexpr int CARBON_MAX_SLOTS = 48;
+constexpr uint32_t CARBON_INTERVAL_SEC = 30 * 60;
+
+struct CarbonSlot {
+  time_t start;       // UTC
+  uint16_t forecast;  // gCO2 per kWh
+  uint8_t index;      // 0 very low, 1 low, 2 moderate, 3 high, 4 very high
+};
+
+struct CarbonStatus {
+  bool ok;
+  bool hasData;
+  char problem[24];
+  int count;
+  CarbonSlot slots[CARBON_MAX_SLOTS];
+};
+
+void carbonSnapshot(CarbonStatus& out);
+int carbonSlotAt(const CarbonStatus& s, time_t t);
+uint16_t carbonIndexColor(uint8_t index);
+const char* carbonIndexName(uint8_t index);

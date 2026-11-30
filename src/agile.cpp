@@ -7,8 +7,10 @@
 namespace {
 
 AgileStatus status = {};  // guarded by dataMutex
+CarbonStatus carbon = {};  // guarded by dataMutex
 volatile bool refreshRequested = true;
 time_t lastFetch = 0;
+time_t lastCarbonFetch = 0;
 
 // "2026-11-30T22:30:00Z" -> Unix time.
 time_t utcFromIso(const char* text) {
@@ -93,7 +95,102 @@ bool fetchPrices(const IntegrationConfig& cfg) {
   return true;
 }
 
+// The Carbon Intensity API's region for each Agile (distribution) region.
+int carbonRegionFor(char region) {
+  switch (region) {
+    case 'A': return 10;  // East England
+    case 'B': return 9;   // East Midlands
+    case 'C': return 13;  // London
+    case 'D': return 6;   // North Wales and Merseyside
+    case 'E': return 8;   // West Midlands
+    case 'F': return 4;   // North East England
+    case 'G': return 3;   // North West England
+    case 'H': return 12;  // South England
+    case 'J': return 14;  // South East England
+    case 'K': return 7;   // South Wales
+    case 'L': return 11;  // South West England
+    case 'M': return 5;   // Yorkshire
+    case 'N': return 2;   // South Scotland
+    case 'P': return 1;   // North Scotland
+    default:  return 15;  // England
+  }
+}
+
+uint8_t carbonIndexFrom(const char* text) {
+  if (strcmp(text, "very low") == 0) return 0;
+  if (strcmp(text, "low") == 0) return 1;
+  if (strcmp(text, "moderate") == 0) return 2;
+  if (strcmp(text, "high") == 0) return 3;
+  return 4;
+}
+
+void fetchCarbon(char region) {
+  time_t now = time(nullptr);
+  char from[24];
+  isoFromUtc(now, from, sizeof(from));
+  char url[160];
+  snprintf(url, sizeof(url), "https://api.carbonintensity.org.uk/regional/intensity/%s/fw24h/regionid/%d",
+           from, carbonRegionFor(region));
+  JsonDocument filter;
+  JsonObject f = filter["data"]["data"][0].to<JsonObject>();
+  f["from"] = true;
+  f["intensity"]["forecast"] = true;
+  f["intensity"]["index"] = true;
+  JsonDocument doc;
+  int code = httpGetJson(url, doc, nullptr, &filter);
+  if (code != HTTP_CODE_OK) {
+    lockData();
+    carbon.ok = false;
+    strlcpy(carbon.problem, code < 0 ? "Can't reach the API" : "API error", sizeof(carbon.problem));
+    unlockData();
+    lastCarbonFetch = now - CARBON_INTERVAL_SEC + 120;  // try again in 2 minutes
+    return;
+  }
+  CarbonStatus next = {};
+  for (JsonObjectConst s : doc["data"]["data"].as<JsonArrayConst>()) {
+    if (next.count >= CARBON_MAX_SLOTS) break;
+    time_t start = utcFromIso(s["from"] | "");
+    if (!start || !s["intensity"]["forecast"].is<int>()) continue;
+    next.slots[next.count++] = {start, (uint16_t)(s["intensity"]["forecast"].as<int>()),
+                                carbonIndexFrom(s["intensity"]["index"] | "")};
+  }
+  next.ok = next.hasData = next.count > 0;
+  if (!next.ok) strlcpy(next.problem, "No forecast", sizeof(next.problem));
+  lockData();
+  carbon = next;
+  unlockData();
+  dataDirty = true;
+}
+
 }  // namespace
+
+void carbonSnapshot(CarbonStatus& out) {
+  lockData();
+  out = carbon;
+  unlockData();
+}
+
+int carbonSlotAt(const CarbonStatus& s, time_t t) {
+  for (int i = 0; i < s.count; i++) {
+    if (t >= s.slots[i].start && t < s.slots[i].start + 1800) return i;
+  }
+  return -1;
+}
+
+uint16_t carbonIndexColor(uint8_t index) {
+  switch (index) {
+    case 0:
+    case 1:  return COL_GREEN;
+    case 2:  return COL_YELLOW;
+    case 3:  return 0xFD20;  // orange
+    default: return COL_RED;
+  }
+}
+
+const char* carbonIndexName(uint8_t index) {
+  const char* names[5] = {"Very low", "Low", "Moderate", "High", "Very high"};
+  return names[min((int)index, 4)];
+}
 
 void agileSnapshot(AgileStatus& out) {
   lockData();
@@ -135,7 +232,11 @@ void ensureAgile() {
   IntegrationConfig cfg = integrationsSnapshot();
   bool configured = cfg.agileRegion[0] != 0;
   lockData();
-  if (status.configured != configured) status = AgileStatus{};
+  if (status.configured != configured) {
+    status = AgileStatus{};
+    carbon = CarbonStatus{};
+    lastCarbonFetch = 0;
+  }
   status.configured = configured;
   // Drop slots that are over, so the list starts with the current one.
   time_t now = time(nullptr);
@@ -148,6 +249,13 @@ void ensureAgile() {
   bool empty = status.count == 0;
   unlockData();
   if (!configured) return;
+
+  // Carbon intensity: every 30 minutes, and right away after a settings change.
+  bool carbonDue = refreshRequested || !lastCarbonFetch || now - lastCarbonFetch >= (time_t)CARBON_INTERVAL_SEC;
+  if (carbonDue) {
+    lastCarbonFetch = now;
+    fetchCarbon(cfg.agileRegion[0]);
+  }
 
   bool due = refreshRequested || now - lastFetch >= (time_t)AGILE_INTERVAL_SEC;
   if (empty && now - lastFetch >= 60) due = true;  // ran out of prices: retry each minute

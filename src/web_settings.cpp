@@ -168,11 +168,30 @@ void printIntegrationsPanel(Print& page) {
   }
   page.print("</div>");
 
+  DiskStatus disk = diskSnapshot();
+  String diskGood = String("Connected, ") + disk.count + " drives";
+  page.print("<div class='settings-block'><span class='settings-title'>Scrutiny</span>");
+  page.print("<div class='settings-desc'>For the disk health widget, and a pop-up when a drive starts failing. Enter the address of Scrutiny's web interface.</div>");
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
+              htmlEscape(integrationStatusText(disk.configured, disk.ok, disk.problem, diskGood)).c_str());
+  page.printf("<div><label class='label'>Address</label><input name='scrHost' placeholder='192.168.1.20:8080' value='%s'></div>", htmlEscape(cfg.scrutinyHost).c_str());
+  page.print("</div>");
+
+  DownloadsStatus dl = downloadsSnapshot();
+  page.print("<div class='settings-block'><span class='settings-title'>SABnzbd</span>");
+  page.print("<div class='settings-desc'>For the downloads widget. The API key is in SABnzbd under <b>Config &gt; General &gt; Security</b>.</div>");
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
+              htmlEscape(integrationStatusText(dl.configured, dl.ok, dl.problem, "Connected")).c_str());
+  page.print("<div class='grid'>");
+  page.printf("<div><label class='label'>Address</label><input name='sabHost' placeholder='192.168.1.30:8080' value='%s'></div>", htmlEscape(cfg.sabHost).c_str());
+  printSecretField(page, "API key", "sabKey", cfg.sabKey[0] != 0);
+  page.print("</div></div>");
+
   static AgileStatus agile;  // too big for the stack
   agileSnapshot(agile);
   String agileGood = String("Connected, ") + agile.count + " prices";
   page.print("<div class='settings-block'><span class='settings-title'>Octopus Agile</span>");
-  page.print("<div class='settings-desc'>Adds an <b>Energy</b> page with the price now, the cheapest two hours coming up and a chart of the prices Octopus has published. Your region is the one on your bill (or look up your postcode on Octopus's site). No account details are needed.</div>");
+  page.print("<div class='settings-desc'>Adds an <b>Energy</b> page with the price now, the cheapest two hours coming up, a chart of the prices Octopus has published, and the grid's carbon intensity for your region. Your region is the one on your bill (or look up your postcode on Octopus's site). No account details are needed.</div>");
   page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
               htmlEscape(integrationStatusText(agile.configured, agile.ok, agile.problem, agileGood)).c_str());
   page.print("<div class='grid'>");
@@ -563,6 +582,9 @@ void handleSave() {
   takeField("phHost", cfg.piholeHost, sizeof(cfg.piholeHost), false);
   takeField("phPass", cfg.piholePassword, sizeof(cfg.piholePassword), true);
   if (server.arg("phPassClear") == "1") cfg.piholePassword[0] = 0;
+  takeField("scrHost", cfg.scrutinyHost, sizeof(cfg.scrutinyHost), false);
+  takeField("sabHost", cfg.sabHost, sizeof(cfg.sabHost), false);
+  takeField("sabKey", cfg.sabKey, sizeof(cfg.sabKey), true);
   takeField("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion), false);
   if (!strchr("ABCDEFGHJKLMNP", cfg.agileRegion[0]) ) cfg.agileRegion[0] = 0;
   takeField("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct), false);

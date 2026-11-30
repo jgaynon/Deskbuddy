@@ -394,5 +394,11 @@ void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache
     case HOME_WIDGET_PIHOLE:
       drawPiholeWidget(x, y, w, h, cache, force);
       break;
+    case HOME_WIDGET_DISKS:
+      drawDisksWidget(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_DOWNLOADS:
+      drawDownloadsWidget(x, y, w, h, cache, force);
+      break;
   }
 }

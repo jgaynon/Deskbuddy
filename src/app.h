@@ -28,6 +28,7 @@
 #include "pcstats.h"
 #include "agile.h"
 #include "pihole.h"
+#include "homelab.h"
 #include "graph.h"
 #include "fetcher.h"
 #include "moon.h"

@@ -19,12 +19,15 @@ void fetcherTask(void*) {
         proxmoxRefreshNow();
         agileRefreshNow();
         piholeRefreshNow();
+        homelabRefreshNow();
       }
       ensureWeather();
       ensureKpIndex();
       ensureProxmox();
       ensureAgile();
       ensurePihole();
+      ensureScrutiny();
+      ensureDownloads();
       printerService();
     } else {
       printerDisconnect();

@@ -338,6 +338,30 @@ void handleInfoGet() {
     phj["history_hours"] = ph.historyCount;
   }
 
+  DiskStatus disk = diskSnapshot();
+  JsonObject dj = doc["disks"].to<JsonObject>();
+  dj["configured"] = disk.configured;
+  dj["ok"] = disk.ok;
+  if (disk.problem[0]) dj["problem"] = disk.problem;
+  if (disk.hasData) {
+    dj["count"] = disk.count;
+    dj["failing"] = disk.failing;
+    if (disk.failingNames[0]) dj["failing_names"] = disk.failingNames;
+    dj["hottest_c"] = disk.hottestC;
+    dj["hottest"] = disk.hottestName;
+  }
+  DownloadsStatus dl = downloadsSnapshot();
+  JsonObject dlj = doc["downloads"].to<JsonObject>();
+  dlj["configured"] = dl.configured;
+  dlj["ok"] = dl.ok;
+  if (dl.problem[0]) dlj["problem"] = dl.problem;
+  if (dl.hasData) {
+    dlj["kbps"] = lround(dl.downBps / 1024.0);
+    dlj["queued"] = dl.queued;
+    dlj["seconds_left"] = dl.secondsLeft;
+    dlj["paused"] = dl.paused;
+  }
+
   static AgileStatus agile;  // too big for the stack
   agileSnapshot(agile);
   JsonObject ag = doc["agile"].to<JsonObject>();
@@ -347,6 +371,12 @@ void handleInfoGet() {
   ag["slots"] = agile.count;
   int nowSlot = agileSlotAt(agile, time(nullptr));
   if (nowSlot >= 0) ag["now_p"] = agile.slots[nowSlot].price;
+  static CarbonStatus carbonInfo;
+  carbonSnapshot(carbonInfo);
+  ag["carbon_slots"] = carbonInfo.count;
+  if (carbonInfo.problem[0]) ag["carbon_problem"] = carbonInfo.problem;
+  int carbonNow = carbonSlotAt(carbonInfo, time(nullptr));
+  if (carbonNow >= 0) ag["carbon_g"] = carbonInfo.slots[carbonNow].forecast;
 
   WeatherHistory wh;
   lockData();
@@ -420,7 +450,7 @@ void handleWidgetPreview() {
   if (server.arg("type") == "energy") {  // the Energy page: part 0 = now card, 1-2 = chart halves
     previewClient = server.client();
     spriteCaptureHook = sendSpriteAsBmp;
-    drawEnergyPreview(constrain((int)server.arg("part").toInt(), 0, 2), server.arg("demo") == "1");
+    drawEnergyPreview(constrain((int)server.arg("part").toInt(), 0, 3), server.arg("demo") == "1");
     spriteCaptureHook = nullptr;
     previewClient = WiFiClient();
     return;

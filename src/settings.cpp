@@ -24,6 +24,8 @@ const WidgetInfo WIDGET_CATALOG[] = {
   {HOME_WIDGET_PVE_STORAGE_WIDE, "pvestoragewide", "Proxmox storage (full width)", true},
   {HOME_WIDGET_PC,           "pc",          "PC stats",                 false},
   {HOME_WIDGET_PIHOLE,       "pihole",      "Pi-hole",                  false},
+  {HOME_WIDGET_DISKS,        "disks",       "Disk health (Scrutiny)",   false},
+  {HOME_WIDGET_DOWNLOADS,    "downloads",   "Downloads (SABnzbd)",      false},
 };
 const size_t WIDGET_CATALOG_COUNT = sizeof(WIDGET_CATALOG) / sizeof(WIDGET_CATALOG[0]);
 
@@ -166,6 +168,9 @@ void loadIntegrations() {
   loadString("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct));
   loadString("phHost", cfg.piholeHost, sizeof(cfg.piholeHost));
   loadString("phPass", cfg.piholePassword, sizeof(cfg.piholePassword));
+  loadString("scrHost", cfg.scrutinyHost, sizeof(cfg.scrutinyHost));
+  loadString("sabHost", cfg.sabHost, sizeof(cfg.sabHost));
+  loadString("sabKey", cfg.sabKey, sizeof(cfg.sabKey));
   lockData();
   integrations = cfg;
   unlockData();
@@ -184,6 +189,9 @@ void saveIntegrations(const IntegrationConfig& cfg) {
   prefs.putString("agProduct", cfg.agileProduct);
   prefs.putString("phHost", cfg.piholeHost);
   prefs.putString("phPass", cfg.piholePassword);
+  prefs.putString("scrHost", cfg.scrutinyHost);
+  prefs.putString("sabHost", cfg.sabHost);
+  prefs.putString("sabKey", cfg.sabKey);
 }
 
 IntegrationConfig integrationsSnapshot() {

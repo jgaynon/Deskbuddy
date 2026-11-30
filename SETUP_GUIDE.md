@@ -198,7 +198,7 @@ Deskbuddy has up to four widget screens. Each has three rows, and each row holds
 
 On Deskbuddy, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. When the screen you're on has no clock widget, a small clock shows in the title bar instead. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
 
-The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), Proxmox node, guests and storage (small or full width) and Pi-hole (section 12), and PC stats (section 11).
+The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), Proxmox node, guests and storage (small or full width), Pi-hole, disk health and downloads (section 12), and PC stats (section 11).
 
 ### History graphs
 
@@ -215,7 +215,7 @@ Deskbuddy collects the Proxmox and PC history itself, so after a restart those g
 ### Endpoints for scripts
 
 - `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, the latest weather and Kp values, the printer, Proxmox, PC and Agile status, and each screen's widgets (`*` marks one showing its graph)
-- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide`, `pc` and `pihole`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, and `part=1` and `part=2` the two halves of its chart (add `&demo=1` for sample prices)
+- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide`, `pc`, `pihole`, `disks` and `downloads`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, `part=1` and `part=2` the two halves of its chart, and `part=3` the carbon strip (add `&demo=1` for sample prices)
 
 ## 10. Firmware Updates Over WiFi (OTA)
 
@@ -309,7 +309,7 @@ While it runs with `--watch`, the same script also sends your PC's CPU and GPU l
 - **Offline** means nothing has arrived for 90 seconds: the PC is off or asleep, or the script isn't running
 - You can send your own numbers too: `POST /api/pc` with `{"name":"PC","cpu":14,"cpu_temp":62,"gpu":10,"gpu_temp":50,"ram":37}`
 
-## 12. Printer, Proxmox and Pi-hole Widgets
+## 12. Printer and Homelab Widgets
 
 Deskbuddy talks to these devices directly over your network, so it doesn't need your PC. Set them up in the web interface under **Integrations**, then add their widgets to a screen. The access code and token are stored on Deskbuddy and never shown on the page again: to change one, type the new value; to keep it, leave the field empty.
 
@@ -346,6 +346,14 @@ Deskbuddy also checks the node's ZFS pools every 5 minutes. If a pool stops bein
 
 The widget shows the share of queries blocked in the last 24 hours and how many, with a green dot while blocking is on. When blocking is switched off it shows **Off** in red. Deskbuddy checks every 30 seconds. It needs Pi-hole v6; **Not Pi-hole v6** means an older version. **Password needed** means Pi-hole has a password and none is entered.
 
+### Disk health (Scrutiny)
+
+If you run [Scrutiny](https://github.com/AnalogJ/scrutiny), enter the address of its web interface (for example `192.168.1.20:8080`) under **Integrations > Scrutiny**, then add **Disk health** to a screen. It shows how many drives pass (**12 OK**) and the hottest drive's temperature (**Max 36C (sdi)**), or **1 failing** in red with the drive names. When a drive starts failing, Deskbuddy shows a pop-up. Deskbuddy checks every 10 minutes; Scrutiny itself only updates as often as its collector runs.
+
+### Downloads (SABnzbd)
+
+Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued and the time left. Deskbuddy checks every 10 seconds.
+
 ## 13. Energy Page (Octopus Agile)
 
 If you're on Octopus Energy's Agile tariff in the UK, Deskbuddy can show its half-hourly electricity prices. They come from Octopus's public price list, so no account details are needed.
@@ -359,6 +367,7 @@ The Energy page shows:
 - **Now:** the price for this half hour, until when it lasts, and the next price with the difference
 - **Cheapest 2 hours:** the cheapest two hours in a row from now on, with the average price. It's underlined in green on the chart
 - **The chart:** every price from now until the last one published. Tomorrow's prices usually appear around 4 pm
+- **Grid:** the electricity grid's carbon intensity in your region right now (grams of CO2 per kWh, coloured from very low to very high), and when the greenest two hours start. This comes from the National Grid's [Carbon Intensity API](https://carbonintensity.org.uk) and updates every 30 minutes
 
 Prices are coloured: blue when Octopus pays you to use electricity, then green under 15p, yellow under 25p, orange under 35p, and red from 35p. Deskbuddy checks for new prices every 10 minutes. **Tariff not found** means the product code or region is wrong.
 

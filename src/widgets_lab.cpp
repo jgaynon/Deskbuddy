@@ -453,3 +453,98 @@ void drawPiholeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 55, 1);
   pushSpriteAndDelete(sprSmall, x, y);
 }
+
+// =========================================================
+// DISK HEALTH (SCRUTINY)
+// =========================================================
+// How many drives pass, which fail, and the hottest drive.
+void drawDisksWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  DiskStatus s = diskSnapshot();
+  if (!s.configured || !s.hasData) {
+    String big = !s.configured ? "Not set up" : (s.problem[0] ? "Offline" : "Connecting");
+    String detail = !s.configured ? "See web page" : String(s.problem);
+    if (!unchanged(String("disknotice|") + big + "|" + detail, cache, force)) {
+      drawNoticeCard(x, y, w, h, "Disks", big, detail, COL_DIM);
+    }
+    return;
+  }
+  String big = s.failing ? String(s.failing) + " failing" : String(s.count) + " OK";
+  String detail = s.failing ? String(s.failingNames)
+                : s.hottestC >= 0 ? "Max " + formatDisplayTemp(s.hottestC) + " (" + s.hottestName + ")" : String("");
+  if (!s.ok) detail = s.problem;
+  uint16_t bigColor = !s.ok ? COL_DIM : s.failing ? COL_RED : COL_GREEN;
+  uint16_t detailColor = !s.ok || s.failing ? COL_RED : COL_ACCENT;
+  if (unchanged(String("disks|") + big + "|" + detail + "|" + bigColor, cache, force)) return;
+
+  makeSpriteCard(sprSmall, w, h, true);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString("Disks", 10, 8, 2);
+  drawBigValue(sprSmall, big, 10, 27, w - 20, bigColor);
+  sprSmall.setTextColor(detailColor, COL_PANEL);
+  sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 55, 1);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+// =========================================================
+// DOWNLOADS (SABNZBD)
+// =========================================================
+namespace {
+
+// "12m", "1h 5m", "2d 3h"
+String shortDuration(long seconds) {
+  long m = seconds / 60;
+  if (m < 60) return String(m) + "m";
+  if (m < 24 * 60) return String(m / 60) + "h " + String(m % 60) + "m";
+  return String(m / 1440) + "d " + String((m % 1440) / 60) + "h";
+}
+
+}  // namespace
+
+// The download speed (big), and the queue: how many jobs and the time left.
+void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  DownloadsStatus s = downloadsSnapshot();
+  if (!s.configured || !s.hasData) {
+    String big = !s.configured ? "Not set up" : (s.problem[0] ? "Offline" : "Connecting");
+    String detail = !s.configured ? "See web page" : String(s.problem);
+    if (!unchanged(String("dlnotice|") + big + "|" + detail, cache, force)) {
+      drawNoticeCard(x, y, w, h, "Downloads", big, detail, COL_DIM);
+    }
+    return;
+  }
+
+  // The number and the unit separately, so the number can be big.
+  String number, unit;
+  uint16_t color = COL_TEXT;
+  if (s.paused) {
+    number = "Paused";
+    color = COL_YELLOW;
+  } else if (s.downBps < 1024) {
+    number = "Idle";
+    color = COL_DIM;
+  } else if (s.downBps < 1024.0 * 1024.0) {
+    number = String((int)(s.downBps / 1024.0));
+    unit = "KB/s";
+  } else {
+    double mb = s.downBps / (1024.0 * 1024.0);
+    number = String(mb, mb < 100 ? 1 : 0);
+    unit = "MB/s";
+  }
+  String detail = !s.ok ? String(s.problem)
+                : s.queued == 0 ? String("Queue empty")
+                : String(s.queued) + " queued" + (s.secondsLeft > 0 ? ", " + shortDuration(s.secondsLeft) + " left" : String(""));
+  if (unchanged(String("dl|") + number + unit + "|" + detail + "|" + color + "|" + s.ok, cache, force)) return;
+
+  makeSpriteCard(sprSmall, w, h, true);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString("Downloads", 10, 8, 2);
+  int numberW = drawBigValue(sprSmall, number, 10, 27, w - 20 - (unit.length() ? 34 : 0), s.ok ? color : COL_DIM);
+  if (unit.length()) {
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    sprSmall.drawString(unit, 10 + numberW + 4, 35, 2);
+  }
+  sprSmall.setTextColor(!s.ok ? COL_RED : COL_ACCENT, COL_PANEL);
+  sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 55, 1);
+  pushSpriteAndDelete(sprSmall, x, y);
+}

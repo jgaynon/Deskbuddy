@@ -7,15 +7,19 @@ namespace {
 constexpr int NOW_Y = 42;
 constexpr int NOW_H = 70;
 constexpr int CHART_Y = 120;
-constexpr int CHART_H = 148;
+constexpr int CHART_H = 110;
+constexpr int CARBON_Y = 238;
+constexpr int CARBON_H = 30;
 constexpr int CARD_X = 8;
 constexpr int CARD_W = 224;
 constexpr int CHART_PART_H = CHART_H / 2;  // drawn in two halves to keep sprites small
 constexpr int CHEAP_SLOTS = 4;             // two hours
 
-AgileStatus data;  // copy for drawing (too big for the stack)
+AgileStatus data;  // copies for drawing (too big for the stack)
+CarbonStatus carbonData;
 uint32_t cacheNow = 0;
 uint32_t cacheChart = 0;
+uint32_t cacheCarbon = 0;
 
 String timeOfDay(time_t t) {
   struct tm tmLocal;
@@ -154,7 +158,7 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   // Bars from now to the last published price.
   const int n = data.count - idx;
   const int plotX = 34, plotW = w - 10 - plotX;
-  const int plotY = 40, plotH = 88;
+  const int plotY = 38, plotH = 50;
   float lo = 0, hi = 10;
   for (int i = idx; i < data.count; i++) {
     lo = min(lo, data.slots[i].price);
@@ -211,6 +215,48 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   spr.setTextDatum(TL_DATUM);
 }
 
+// Bottom strip: the grid's carbon intensity now, and the greenest two hours
+// coming up.
+void drawCarbonCard() {
+  makeSpriteCard(sprSmall, CARD_W, CARBON_H, true);
+  const int w = CARD_W;
+  time_t now = time(nullptr);
+  int idx = carbonSlotAt(carbonData, now);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString("Grid", 10, 11, 1);
+  if (idx < 0) {
+    sprSmall.drawString(carbonData.problem[0] ? carbonData.problem : "Loading carbon forecast", 40, 11, 1);
+  } else {
+    const CarbonSlot& cur = carbonData.slots[idx];
+    uint16_t color = carbonIndexColor(cur.index);
+    String value = String(cur.forecast) + "g";
+    sprSmall.setTextColor(color, COL_PANEL);
+    sprSmall.drawString(value, 38, 7, 2);
+    int x = 38 + sprSmall.textWidth(value, 2) + 6;
+    sprSmall.drawString(carbonIndexName(cur.index), x, 11, 1);
+
+    // The greenest run of four half hours (two hours) from now on.
+    int best = -1;
+    long bestSum = 0;
+    for (int i = idx; i + 4 <= carbonData.count; i++) {
+      long sum = 0;
+      for (int k = 0; k < 4; k++) sum += carbonData.slots[i + k].forecast;
+      if (best < 0 || sum < bestSum) {
+        best = i;
+        bestSum = sum;
+      }
+    }
+    if (best >= 0) {
+      sprSmall.setTextDatum(TR_DATUM);
+      sprSmall.setTextColor(COL_DIM, COL_PANEL);
+      sprSmall.drawString("Greenest " + timeOfDay(carbonData.slots[best].start), w - 10, 11, 1);
+      sprSmall.setTextDatum(TL_DATUM);
+    }
+  }
+  pushSpriteAndDelete(sprSmall, CARD_X, CARBON_Y);
+}
+
 void drawChartPart(int part) {
   sprSmall.setColorDepth(16);
   if (!sprSmall.createSprite(CARD_W, CHART_PART_H)) spriteAllocFailed = true;
@@ -239,6 +285,7 @@ void drawEnergyPageFull() {
   lastDrawnPage = PAGE_ENERGY;
   cacheNow = 0;
   cacheChart = 0;
+  cacheCarbon = 0;
   updateEnergyDynamic();
 }
 
@@ -262,6 +309,17 @@ void updateEnergyDynamic() {
     if (spriteAllocFailed) cacheChart = 0;
   }
   spriteAllocFailed = false;
+
+  carbonSnapshot(carbonData);
+  int cidx = carbonSlotAt(carbonData, time(nullptr));
+  uint32_t carbonKey = hashBytes(carbonData.slots, sizeof(CarbonSlot) * carbonData.count,
+                                 hashBytes(&cidx, sizeof(cidx), textHash(String(carbonData.problem) + clockFormatKey)));
+  if (carbonKey != cacheCarbon) {
+    cacheCarbon = carbonKey;
+    drawCarbonCard();
+    if (spriteAllocFailed) cacheCarbon = 0;
+  }
+  spriteAllocFailed = false;
 }
 
 // Sample prices for previews (demo=1): a typical winter day from now on.
@@ -282,10 +340,23 @@ void fillDemoPrices() {
   }
 }
 
-// /api/widget?type=energy&part=0|1|2: the now card or one half of the chart.
+// /api/widget?type=energy&part=0|1|2|3: the now card, one half of the chart,
+// or the carbon strip.
 void drawEnergyPreview(int part, bool demo) {
-  if (demo) fillDemoPrices();
-  else agileSnapshot(data);
+  if (demo) {
+    fillDemoPrices();
+    carbonData = CarbonStatus{};
+    carbonData.ok = carbonData.hasData = true;
+    time_t start = time(nullptr) / 1800 * 1800;
+    for (int i = 0; i < 48; i++) {
+      uint16_t g = 120 + (uint16_t)(80 * sinf(i / 48.0f * 2 * PI));
+      carbonData.slots[carbonData.count++] = {start + (time_t)i * 1800, g, (uint8_t)(g < 100 ? 1 : g < 160 ? 2 : 3)};
+    }
+  } else {
+    agileSnapshot(data);
+    carbonSnapshot(carbonData);
+  }
   if (part == 0) drawNowCard(true);
+  else if (part == 3) drawCarbonCard();
   else drawChartPart(part == 1 ? 0 : 1);
 }
