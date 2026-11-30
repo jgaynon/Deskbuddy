@@ -153,6 +153,21 @@ void printIntegrationsPanel(Print& page) {
   page.print("</select><div class='muted' style='margin-top:8px;'>The full-width storage widget always shows the three fullest.</div></div>");
   page.print("</div></div>");
 
+  PiholeStatus pihole = piholeSnapshot();
+  String piholeGood = String("Connected, ") + (pihole.blocking ? "blocking on" : "blocking off");
+  page.print("<div class='settings-block'><span class='settings-title'>Pi-hole</span>");
+  page.print("<div class='settings-desc'>For the Pi-hole widget (Pi-hole v6). Leave the password empty if your Pi-hole has none; otherwise use an app password from Pi-hole's <b>Settings &gt; Web interface / API</b>.</div>");
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
+              htmlEscape(integrationStatusText(pihole.configured, pihole.ok, pihole.problem, piholeGood)).c_str());
+  page.print("<div class='grid'>");
+  page.printf("<div><label class='label'>Address</label><input name='phHost' placeholder='192.168.1.2' value='%s'></div>", htmlEscape(cfg.piholeHost).c_str());
+  printSecretField(page, "Password (optional)", "phPass", cfg.piholePassword[0] != 0);
+  page.print("</div>");
+  if (cfg.piholePassword[0]) {
+    page.print("<label style='display:block;margin-top:8px;'><input type='checkbox' name='phPassClear' value='1'> Remove the saved password</label>");
+  }
+  page.print("</div>");
+
   static AgileStatus agile;  // too big for the stack
   agileSnapshot(agile);
   String agileGood = String("Connected, ") + agile.count + " prices";
@@ -545,6 +560,9 @@ void handleSave() {
   takeField("pveNode", cfg.pveNode, sizeof(cfg.pveNode), false);
   takeField("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId), false);
   takeField("pveStore", cfg.pveStorage, sizeof(cfg.pveStorage), false);
+  takeField("phHost", cfg.piholeHost, sizeof(cfg.piholeHost), false);
+  takeField("phPass", cfg.piholePassword, sizeof(cfg.piholePassword), true);
+  if (server.arg("phPassClear") == "1") cfg.piholePassword[0] = 0;
   takeField("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion), false);
   if (!strchr("ABCDEFGHJKLMNP", cfg.agileRegion[0]) ) cfg.agileRegion[0] = 0;
   takeField("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct), false);

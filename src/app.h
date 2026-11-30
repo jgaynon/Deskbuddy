@@ -27,6 +27,7 @@
 #include "proxmox.h"
 #include "pcstats.h"
 #include "agile.h"
+#include "pihole.h"
 #include "graph.h"
 #include "fetcher.h"
 #include "moon.h"

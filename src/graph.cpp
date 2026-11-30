@@ -16,6 +16,7 @@ bool widgetHasGraph(HomeWidgetType type) {
     case HOME_WIDGET_KP:
     case HOME_WIDGET_PVE_NODE:
     case HOME_WIDGET_PC:
+    case HOME_WIDGET_PIHOLE:
       return true;
     default:
       return false;
@@ -304,6 +305,35 @@ void drawTwoSeriesGraph(int x, int y, int w, int h, uint32_t& cache, bool force,
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
+// Pi-hole: the share of queries blocked, hour by hour, over the last 24 hours.
+void drawPiholeGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  PiholeStatus s = piholeSnapshot();
+  String value = s.hasData ? (s.blocking ? String(s.percent, 1) + "%" : String("Off")) : String("--");
+  uint32_t hash = hashBytes(s.historyTotal, sizeof(uint16_t) * s.historyCount, textHash(value));
+  hash = hashBytes(s.historyBlocked, sizeof(uint16_t) * s.historyCount, hash);
+  if (unchangedGraph(hash, cache, force)) return;
+  if (s.historyCount < 2) {
+    drawEmptyGraph(x, y, w, h, "Pi-hole", !s.configured ? "Not set up" : "Loading...");
+    return;
+  }
+  float percent[PIHOLE_HISTORY];
+  float hi = 5;  // the scale goes to at least 5%
+  for (int i = 0; i < s.historyCount; i++) {
+    percent[i] = s.historyTotal[i] ? 100.0f * s.historyBlocked[i] / s.historyTotal[i] : NAN;
+    if (!isnan(percent[i])) hi = max(hi, percent[i]);
+  }
+  hi = ceilf(hi / 5.0f) * 5.0f;
+  beginCard(w, h, "Pi-hole", value, s.blocking ? COL_TEXT : COL_RED);
+  int px = 10, py = PLOT_TOP, pw = w - 20 - SCALE_W, ph = h - PLOT_TOP - PLOT_BOTTOM_MARGIN;
+  plotBars(sprSmall, px, py, pw, ph, percent, s.historyCount, 0, hi, accentColor);
+  sprSmall.setTextDatum(TR_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString(String((int)hi) + "%", w - 8, py, 1);
+  sprSmall.drawString("0", w - 8, py + ph - 8, 1);
+  sprSmall.setTextDatum(TL_DATUM);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
 }  // namespace
 
 void drawGraphWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force) {
@@ -329,6 +359,9 @@ void drawGraphWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& 
     case HOME_WIDGET_PC:
       drawTwoSeriesGraph(x, y, w, h, cache, force, "CPU", "GPU", pcCpuHistory, pcGpuHistory, pcHistoryCount,
                          PC_HISTORY, !pcStatsFresh(), "PC 1h", pcStats.hasData ? "Collecting..." : "No data yet");
+      break;
+    case HOME_WIDGET_PIHOLE:
+      drawPiholeGraph(x, y, w, h, cache, force);
       break;
     default:
       break;

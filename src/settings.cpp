@@ -23,6 +23,7 @@ const WidgetInfo WIDGET_CATALOG[] = {
   {HOME_WIDGET_PVE_STORAGE,  "pvestorage",  "Proxmox storage",          false},
   {HOME_WIDGET_PVE_STORAGE_WIDE, "pvestoragewide", "Proxmox storage (full width)", true},
   {HOME_WIDGET_PC,           "pc",          "PC stats",                 false},
+  {HOME_WIDGET_PIHOLE,       "pihole",      "Pi-hole",                  false},
 };
 const size_t WIDGET_CATALOG_COUNT = sizeof(WIDGET_CATALOG) / sizeof(WIDGET_CATALOG[0]);
 
@@ -163,6 +164,8 @@ void loadIntegrations() {
   loadString("bblCode", cfg.bblCode, sizeof(cfg.bblCode));
   loadString("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion));
   loadString("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct));
+  loadString("phHost", cfg.piholeHost, sizeof(cfg.piholeHost));
+  loadString("phPass", cfg.piholePassword, sizeof(cfg.piholePassword));
   lockData();
   integrations = cfg;
   unlockData();
@@ -179,6 +182,8 @@ void saveIntegrations(const IntegrationConfig& cfg) {
   prefs.putString("bblCode", cfg.bblCode);
   prefs.putString("agRegion", cfg.agileRegion);
   prefs.putString("agProduct", cfg.agileProduct);
+  prefs.putString("phHost", cfg.piholeHost);
+  prefs.putString("phPass", cfg.piholePassword);
 }
 
 IntegrationConfig integrationsSnapshot() {

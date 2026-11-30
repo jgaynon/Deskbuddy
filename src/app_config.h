@@ -130,7 +130,8 @@ enum HomeWidgetType {
   HOME_WIDGET_PVE_GUESTS,
   HOME_WIDGET_PVE_STORAGE,
   HOME_WIDGET_PVE_STORAGE_WIDE,  // full width
-  HOME_WIDGET_PC
+  HOME_WIDGET_PC,
+  HOME_WIDGET_PIHOLE
 };
 
 // Widget screens: each has 3 rows of 2 cells. A full-width widget in a row's
@@ -156,6 +157,8 @@ struct IntegrationConfig {
   char bblCode[16];     // LAN access code (shown on the printer)
   char agileRegion[2];  // Octopus Agile region letter A-P; empty = off
   char agileProduct[28];  // empty = AGILE_DEFAULT_PRODUCT
+  char piholeHost[64];    // Pi-hole address, e.g. 192.168.1.2; empty = off
+  char piholePassword[64];  // optional: Pi-hole password or app password
 };
 
 // Hourly weather for the graphs: 24 hours back, the current hour and 11 ahead.

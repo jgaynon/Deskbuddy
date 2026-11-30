@@ -27,3 +27,6 @@ void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
 void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPveStorageListWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
+void drawPiholeWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
+String thousandsText(uint32_t n);  // 137167 -> "137,167"
+String compactCount(uint32_t n);   // 2140 -> "2.1k"

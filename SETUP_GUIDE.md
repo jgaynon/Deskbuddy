@@ -198,23 +198,24 @@ Deskbuddy has up to four widget screens. Each has three rows, and each row holds
 
 On Deskbuddy, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. When the screen you're on has no clock widget, a small clock shows in the title bar instead. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
 
-The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), Proxmox node, guests and storage (small or full width) (section 12), and PC stats (section 11).
+The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), Proxmox node, guests and storage (small or full width) and Pi-hole (section 12), and PC stats (section 11).
 
 ### History graphs
 
-Tap a weather, Kp, Proxmox node or PC stats widget to switch it to a graph; tap again to switch back. Deskbuddy remembers which widgets show graphs.
+Tap a weather, Kp, Proxmox node, PC stats or Pi-hole widget to switch it to a graph; tap again to switch back. Deskbuddy remembers which widgets show graphs.
 
 - **Outdoor, wind, rain and UV:** the last 24 hours and the next 12. The dotted line is now; the forecast part is dimmed
 - **Kp index:** the last 48 hours, in 3-hour steps. The dotted line is Kp 5, where a geomagnetic storm starts
 - **Proxmox node:** CPU and RAM over the last hour
 - **PC stats:** CPU and GPU load over the last hour
+- **Pi-hole:** the share of queries blocked in each hour of the last 24 hours
 
 Deskbuddy collects the Proxmox and PC history itself, so after a restart those graphs fill in from the right. Time when the server or PC couldn't be reached shows as a gap.
 
 ### Endpoints for scripts
 
 - `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, the latest weather and Kp values, the printer, Proxmox, PC and Agile status, and each screen's widgets (`*` marks one showing its graph)
-- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide` and `pc`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, and `part=1` and `part=2` the two halves of its chart (add `&demo=1` for sample prices)
+- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide`, `pc` and `pihole`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, and `part=1` and `part=2` the two halves of its chart (add `&demo=1` for sample prices)
 
 ## 10. Firmware Updates Over WiFi (OTA)
 
@@ -308,7 +309,7 @@ While it runs with `--watch`, the same script also sends your PC's CPU and GPU l
 - **Offline** means nothing has arrived for 90 seconds: the PC is off or asleep, or the script isn't running
 - You can send your own numbers too: `POST /api/pc` with `{"name":"PC","cpu":14,"cpu_temp":62,"gpu":10,"gpu_temp":50,"ram":37}`
 
-## 12. Printer and Proxmox Widgets
+## 12. Printer, Proxmox and Pi-hole Widgets
 
 Deskbuddy talks to these devices directly over your network, so it doesn't need your PC. Set them up in the web interface under **Integrations**, then add their widgets to a screen. The access code and token are stored on Deskbuddy and never shown on the page again: to change one, type the new value; to keep it, leave the field empty.
 
@@ -336,6 +337,14 @@ If the status says **Access code refused** or **Can't connect**, check the acces
 Deskbuddy checks every 30 seconds. **Token refused** means the token ID or secret is wrong; **No permission** means step 2 is missing.
 
 Deskbuddy also checks the node's ZFS pools every 5 minutes. If a pool stops being ONLINE (for example DEGRADED after a disk fails), it shows a pop-up and the Proxmox node widget shows **ZFS!** in red until the pool is healthy again. A pool that is already unhealthy when Deskbuddy starts also gets a pop-up.
+
+### Pi-hole
+
+1. Under **Integrations > Pi-hole**, enter your Pi-hole's address, for example `192.168.1.2`
+2. If your Pi-hole has a password, create an app password in Pi-hole under **Settings > Web interface / API** (switch the page to **Expert** to see it) and enter that. Leave the field empty if Pi-hole has no password
+3. Add **Pi-hole** to a screen
+
+The widget shows the share of queries blocked in the last 24 hours and how many, with a green dot while blocking is on. When blocking is switched off it shows **Off** in red. Deskbuddy checks every 30 seconds. It needs Pi-hole v6; **Not Pi-hole v6** means an older version. **Password needed** means Pi-hole has a password and none is entered.
 
 ## 13. Energy Page (Octopus Agile)
 

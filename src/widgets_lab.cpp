@@ -403,3 +403,53 @@ void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   sprSmall.setTextDatum(TL_DATUM);
   pushSpriteAndDelete(sprSmall, x, y);
 }
+
+// =========================================================
+// PI-HOLE
+// =========================================================
+String thousandsText(uint32_t n) {
+  String digits = String(n);
+  String out;
+  int len = digits.length();
+  for (int i = 0; i < len; i++) {
+    if (i > 0 && (len - i) % 3 == 0) out += ',';
+    out += digits[i];
+  }
+  return out;
+}
+
+String compactCount(uint32_t n) {
+  if (n >= 1000000) return String(n / 1000000.0f, n >= 10000000 ? 0 : 1) + "M";
+  if (n >= 1000) return String(n / 1000.0f, n >= 10000 ? 0 : 1) + "k";
+  return String(n);
+}
+
+// % of queries blocked in the last 24 hours, how many, and a dot that is green
+// while blocking is on and red when it is off.
+void drawPiholeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  PiholeStatus s = piholeSnapshot();
+  if (!s.configured || !s.hasData) {
+    String big = !s.configured ? "Not set up" : (s.problem[0] ? "Offline" : "Connecting");
+    String detail = !s.configured ? "See web page" : String(s.problem);
+    if (!unchanged(String("phnotice|") + big + "|" + detail, cache, force)) {
+      drawNoticeCard(x, y, w, h, "Pi-hole", big, detail, COL_DIM);
+    }
+    return;
+  }
+
+  String big = s.blocking ? String(s.percent, 1) + "%" : String("Off");
+  String detail = !s.ok ? String(s.problem) : s.blocking ? thousandsText(s.blocked) + " blocked" : String("Blocking disabled");
+  uint16_t bigColor = !s.ok ? COL_DIM : s.blocking ? COL_TEXT : COL_RED;
+  uint16_t dot = !s.ok ? COL_DIM : s.blocking ? COL_GREEN : COL_RED;
+  if (unchanged(String("pihole|") + big + "|" + detail + "|" + bigColor + "|" + dot, cache, force)) return;
+
+  makeSpriteCard(sprSmall, w, h, true);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString("Pi-hole", 10, 8, 2);
+  sprSmall.fillCircle(w - 15, 15, 4, dot);
+  drawBigValue(sprSmall, big, 10, 27, w - 20, bigColor);
+  sprSmall.setTextColor(!s.ok ? COL_RED : COL_ACCENT, COL_PANEL);
+  sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 55, 1);
+  pushSpriteAndDelete(sprSmall, x, y);
+}

@@ -18,11 +18,13 @@ void fetcherTask(void*) {
         lastKpFetch = 0;
         proxmoxRefreshNow();
         agileRefreshNow();
+        piholeRefreshNow();
       }
       ensureWeather();
       ensureKpIndex();
       ensureProxmox();
       ensureAgile();
+      ensurePihole();
       printerService();
     } else {
       printerDisconnect();

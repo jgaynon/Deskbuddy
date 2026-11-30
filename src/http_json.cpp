@@ -1,7 +1,8 @@
 // HTTP(S) GET that parses the JSON reply straight from the connection.
 #include "app.h"
 
-int httpGetJson(const char* url, JsonDocument& doc, const char* authorization, const JsonDocument* filter) {
+int httpGetJson(const char* url, JsonDocument& doc, const char* authorization, const JsonDocument* filter,
+                const char* authHeader) {
   if (WiFi.status() != WL_CONNECTED) return HTTPC_ERROR_NOT_CONNECTED;
 
   bool https = strncmp(url, "https://", 8) == 0;
@@ -15,7 +16,7 @@ int httpGetJson(const char* url, JsonDocument& doc, const char* authorization, c
   http.setConnectTimeout(5000);
   bool started = https ? http.begin(secureClient, url) : http.begin(plainClient, url);
   if (!started) return HTTPC_ERROR_CONNECTION_REFUSED;
-  if (authorization) http.addHeader("Authorization", authorization);
+  if (authorization) http.addHeader(authHeader, authorization);
 
   int code = http.GET();
   if (code != HTTP_CODE_OK) {

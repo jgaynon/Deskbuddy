@@ -324,6 +324,20 @@ void handleInfoGet() {
     pc["history_points"] = pcHistoryCount;
   }
 
+  PiholeStatus ph = piholeSnapshot();
+  JsonObject phj = doc["pihole"].to<JsonObject>();
+  phj["configured"] = ph.configured;
+  phj["ok"] = ph.ok;
+  if (ph.problem[0]) phj["problem"] = ph.problem;
+  if (ph.hasData) {
+    phj["blocking"] = ph.blocking;
+    phj["total"] = ph.total;
+    phj["blocked"] = ph.blocked;
+    phj["percent"] = roundf(ph.percent * 10) / 10;
+    phj["clients"] = ph.clients;
+    phj["history_hours"] = ph.historyCount;
+  }
+
   static AgileStatus agile;  // too big for the stack
   agileSnapshot(agile);
   JsonObject ag = doc["agile"].to<JsonObject>();
