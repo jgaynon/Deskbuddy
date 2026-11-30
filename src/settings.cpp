@@ -21,6 +21,7 @@ const WidgetInfo WIDGET_CATALOG[] = {
   {HOME_WIDGET_PVE_NODE,     "pvenode",     "Proxmox node",             false},
   {HOME_WIDGET_PVE_GUESTS,   "pveguests",   "Proxmox VMs/containers",   false},
   {HOME_WIDGET_PVE_STORAGE,  "pvestorage",  "Proxmox storage",          false},
+  {HOME_WIDGET_PVE_STORAGE_WIDE, "pvestoragewide", "Proxmox storage (full width)", true},
 };
 const size_t WIDGET_CATALOG_COUNT = sizeof(WIDGET_CATALOG) / sizeof(WIDGET_CATALOG[0]);
 
@@ -155,6 +156,7 @@ void loadIntegrations() {
   loadString("pveNode", cfg.pveNode, sizeof(cfg.pveNode));
   loadString("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId));
   loadString("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret));
+  loadString("pveStore", cfg.pveStorage, sizeof(cfg.pveStorage));
   loadString("bblHost", cfg.bblHost, sizeof(cfg.bblHost));
   loadString("bblSerial", cfg.bblSerial, sizeof(cfg.bblSerial));
   loadString("bblCode", cfg.bblCode, sizeof(cfg.bblCode));
@@ -168,6 +170,7 @@ void saveIntegrations(const IntegrationConfig& cfg) {
   prefs.putString("pveNode", cfg.pveNode);
   prefs.putString("pveTokId", cfg.pveTokenId);
   prefs.putString("pveSecret", cfg.pveSecret);
+  prefs.putString("pveStore", cfg.pveStorage);
   prefs.putString("bblHost", cfg.bblHost);
   prefs.putString("bblSerial", cfg.bblSerial);
   prefs.putString("bblCode", cfg.bblCode);

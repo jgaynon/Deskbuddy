@@ -42,11 +42,44 @@ String fitText(TFT_eSprite& spr, const String& text, int font, int maxW) {
   return cut + "..";
 }
 
+// Splits text into two lines at a space so each fits in maxW pixels; the
+// second line is shortened with ".." if the text is still too long.
+void wrapTwoLines(TFT_eSprite& spr, const String& text, int font, int maxW, String& line1, String& line2) {
+  line2 = "";
+  if (spr.textWidth(text, font) <= maxW) {
+    line1 = text;
+    return;
+  }
+  int cut = -1;
+  for (int i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) {
+    if (spr.textWidth(text.substring(0, i), font) > maxW) break;
+    cut = i;
+  }
+  if (cut < 0) {  // no space early enough: break mid-word
+    cut = 1;
+    while (cut < (int)text.length() && spr.textWidth(text.substring(0, cut + 1), font) <= maxW) cut++;
+    line1 = text.substring(0, cut);
+    line2 = text.substring(cut);
+  } else {
+    line1 = text.substring(0, cut);
+    line2 = text.substring(cut + 1);
+  }
+  line2.trim();
+  line2 = fitText(spr, line2, font, maxW);
+}
+
 // The big value: font 4 when it fits, otherwise the smaller font 2.
-void drawBigValue(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color) {
+// Returns the width it used.
+int drawBigValue(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color) {
   spr.setTextColor(color, COL_PANEL);
-  if (spr.textWidth(text, 4) <= maxW) spr.drawString(text, x, y, 4);
-  else spr.drawString(fitText(spr, text, 2, maxW), x, y + 5, 2);
+  int w4 = spr.textWidth(text, 4);
+  if (w4 <= maxW) {
+    spr.drawString(text, x, y, 4);
+    return w4;
+  }
+  String fitted = fitText(spr, text, 2, maxW);
+  spr.drawString(fitted, x, y + 5, 2);
+  return spr.textWidth(fitted, 2);
 }
 
 // A card for "not set up" / "offline" states.
@@ -109,7 +142,8 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
     big = printerStateLabel(p.state);
     if (strcmp(p.state, "FINISH") == 0) bigColor = COL_GREEN;
     if (strcmp(p.state, "FAILED") == 0) bigColor = COL_RED;
-    detail = ended && p.job[0] ? String(p.job) : temps;
+    // The job name only fits on the full-width widget.
+    detail = wide && ended && p.job[0] ? String(p.job) : temps;
   }
 
   String key = String(wide) + "|" + title + "|" + big + "|" + detail + "|" + detail2 + "|" + temps + "|" +
@@ -135,11 +169,21 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
       sprSmall.drawString(temps, w - 10, 11, 1);
       sprSmall.setTextDatum(TL_DATUM);
     }
-    drawBigValue(sprSmall, big, 10, 27, 100, bigColor);
+    // The details start right after the big value, so long job names get
+    // as much room as possible, and wrap onto a second line.
+    int textX = 10 + drawBigValue(sprSmall, big, 10, 27, 100, bigColor) + 12;
+    int textW = w - 10 - textX;
+    String line1, line2;
+    if (detail2.length()) {
+      line1 = fitText(sprSmall, detail, 2, textW);
+      line2 = fitText(sprSmall, detail2, 2, textW);
+    } else {
+      wrapTwoLines(sprSmall, detail, 2, textW, line1, line2);
+    }
     sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-    sprSmall.drawString(fitText(sprSmall, detail, 2, w - 128), 118, 28, 2);
-    sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
-    sprSmall.drawString(fitText(sprSmall, detail2, 1, w - 128), 118, 47, 1);
+    sprSmall.drawString(line1, textX, progress >= 0 ? 25 : 28, 2);
+    sprSmall.setTextColor(detail2.length() ? COL_ACCENT : COL_TEXT, COL_PANEL);
+    sprSmall.drawString(line2, textX, progress >= 0 ? 41 : 44, 2);
     if (progress >= 0) drawUsageBar(sprSmall, 10, 60, w - 20, 5, progress, COL_ACCENT);
   }
 
@@ -222,7 +266,7 @@ void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
-// The fullest storage on the node.
+// The storage chosen in the settings, or the fullest one.
 void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   PveStatus s = pveSnapshot();
   if (drawPveNotice(x, y, w, h, "Storage", s, cache, force)) return;
@@ -243,5 +287,48 @@ void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool forc
   sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
   sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 52, 1);
   if (pct >= 0) drawUsageBar(sprSmall, 10, 63, w - 20, 3, pct, color);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+// Full width: the three fullest storages, each with a bar.
+void drawPveStorageListWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  PveStatus s = pveSnapshot();
+  if (drawPveNotice(x, y, w, h, "Storage", s, cache, force)) return;
+
+  const int rows = min(s.storageCount, 3);
+  String key = String("pvestoragelist|") + String(s.ok);
+  for (int i = 0; i < rows; i++) {
+    key += String("|") + s.storages[i].name + "=" + String((int)lroundf(s.storages[i].used / s.storages[i].total * 100.0));
+  }
+  if (unchanged(key, cache, force)) return;
+
+  makeSpriteCard(sprSmall, w, h, true);
+  if (rows == 0) {
+    sprSmall.setTextDatum(TL_DATUM);
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    sprSmall.drawString("Storage", 10, 8, 2);
+    sprSmall.drawString("No storage", 10, 30, 2);
+    pushSpriteAndDelete(sprSmall, x, y);
+    return;
+  }
+
+  // Name | bar | percent. The bar takes whatever the longest name leaves.
+  const int nameW = 92, pctW = 36;
+  const int barX = 10 + nameW + 6, barW = w - 10 - pctW - 6 - barX;
+  const int rowH = 20, top = (h - rows * rowH) / 2 + 2;
+  for (int i = 0; i < rows; i++) {
+    const PveStorage& st = s.storages[i];
+    float pct = (float)(st.used / st.total * 100.0);
+    uint16_t color = s.ok ? usageBarColor(pct) : COL_DIM;
+    int rowY = top + i * rowH;
+    sprSmall.setTextDatum(TL_DATUM);
+    sprSmall.setTextColor(s.ok ? COL_TEXT : COL_DIM, COL_PANEL);
+    sprSmall.drawString(fitText(sprSmall, st.name, 2, nameW), 10, rowY, 2);
+    drawUsageBar(sprSmall, barX, rowY + 6, barW, 5, pct, color);
+    sprSmall.setTextDatum(TR_DATUM);
+    sprSmall.setTextColor(color, COL_PANEL);
+    sprSmall.drawString(String((int)lroundf(pct)) + "%", w - 10, rowY, 2);
+  }
+  sprSmall.setTextDatum(TL_DATUM);
   pushSpriteAndDelete(sprSmall, x, y);
 }

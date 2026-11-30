@@ -1,6 +1,13 @@
 // Proxmox VE status: node load, guests and storage, from the cluster API.
 #pragma once
 
+constexpr int PVE_MAX_STORAGES = 8;
+struct PveStorage {
+  char name[24];
+  double used;   // bytes
+  double total;
+};
+
 struct PveStatus {
   bool configured;     // host, token ID and secret are set
   bool ok;             // the last poll worked
@@ -13,9 +20,11 @@ struct PveStatus {
   uint32_t uptimeSec;
   int guestsRunning;   // VMs and containers, templates excluded, whole cluster
   int guestsTotal;
-  char storage[24];    // the fullest storage on the node
+  char storage[24];    // the storage chosen in the settings, else the fullest
   double storageUsed;
   double storageTotal;
+  PveStorage storages[PVE_MAX_STORAGES];  // the node's storages, fullest first
+  int storageCount;
 };
 
 PveStatus pveSnapshot();

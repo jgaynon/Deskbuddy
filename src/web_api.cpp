@@ -284,6 +284,7 @@ void handleInfoGet() {
     p["state"] = printer.state;
     p["percent"] = printer.percent;
     p["remaining_min"] = printer.remainingMin;
+    if (printer.job[0]) p["job"] = printer.job;
   }
 
   PveStatus pve = pveSnapshot();
@@ -296,6 +297,12 @@ void handleInfoGet() {
     x["cpu_pct"] = lroundf(pve.cpu * 100.0f);
     x["guests_running"] = pve.guestsRunning;
     x["guests_total"] = pve.guestsTotal;
+    JsonArray st = x["storage"].to<JsonArray>();
+    for (int i = 0; i < pve.storageCount; i++) {
+      JsonObject o = st.add<JsonObject>();
+      o["name"] = pve.storages[i].name;
+      o["used_pct"] = lround(pve.storages[i].used / pve.storages[i].total * 100.0);
+    }
   }
 
   JsonObject scr = doc["screens"].to<JsonObject>();

@@ -198,12 +198,12 @@ Deskbuddy has up to four widget screens. Each has three rows, and each row holds
 
 On Deskbuddy, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
 
-The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), and Proxmox node, guests and storage (section 12).
+The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), and Proxmox node, guests and storage (small or full width) (section 12).
 
 ### Endpoints for scripts
 
 - `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, and the latest weather and Kp values
-- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests` and `pvestorage`
+- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage` and `pvestoragewide`
 
 ## 10. Firmware Updates Over WiFi (OTA)
 
@@ -310,7 +310,8 @@ If the status says **Access code refused** or **Can't connect**, check the acces
 4. Add the Proxmox widgets to a screen:
    - **Proxmox node**: CPU and RAM use, and uptime
    - **Proxmox VMs/containers**: how many are running, out of all of them (templates aren't counted)
-   - **Proxmox storage**: the fullest storage on the node
+   - **Proxmox storage**: one storage's use. It shows the fullest storage on the node, or the one you pick under **Storage widget shows** (save the Proxmox details first so the list fills in)
+   - **Proxmox storage (full width)**: the three fullest storages, each with a bar
 
 Deskbuddy checks every 30 seconds. **Token refused** means the token ID or secret is wrong; **No permission** means step 2 is missing.
 

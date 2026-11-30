@@ -23,3 +23,4 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
 void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
+void drawPveStorageListWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);

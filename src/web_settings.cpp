@@ -135,6 +135,22 @@ void printIntegrationsPanel(Print& page) {
   page.printf("<div><label class='label'>Node</label><input name='pveNode' placeholder='pve' value='%s'></div>", htmlEscape(cfg.pveNode).c_str());
   page.printf("<div><label class='label'>Token ID</label><input name='pveTokId' placeholder='root@pam!deskbuddy' value='%s'></div>", htmlEscape(cfg.pveTokenId).c_str());
   printSecretField(page, "Token secret", "pveSecret", cfg.pveSecret[0] != 0);
+  // Storage for the small widget: the ones Proxmox reported, plus the saved one
+  // in case Proxmox can't be reached right now.
+  page.print("<div style='grid-column:1 / -1;'><label class='label'>Storage widget shows</label><select name='pveStore'>");
+  page.printf("<option value=''%s>The fullest storage</option>", cfg.pveStorage[0] ? "" : " selected");
+  bool savedListed = cfg.pveStorage[0] == 0;
+  for (int i = 0; i < pve.storageCount; i++) {
+    const PveStorage& st = pve.storages[i];
+    bool selected = strcmp(st.name, cfg.pveStorage) == 0;
+    savedListed = savedListed || selected;
+    page.printf("<option value='%s'%s>%s (%d%%)</option>", htmlEscape(st.name).c_str(), selected ? " selected" : "",
+                htmlEscape(st.name).c_str(), (int)lround(st.used / st.total * 100.0));
+  }
+  if (!savedListed) {
+    page.printf("<option value='%s' selected>%s</option>", htmlEscape(cfg.pveStorage).c_str(), htmlEscape(cfg.pveStorage).c_str());
+  }
+  page.print("</select><div class='muted' style='margin-top:8px;'>The full-width storage widget always shows the three fullest.</div></div>");
   page.print("</div></div>");
 
   page.print("</div></div>");
@@ -510,6 +526,7 @@ void handleSave() {
   takeField("pveHost", cfg.pveHost, sizeof(cfg.pveHost), false);
   takeField("pveNode", cfg.pveNode, sizeof(cfg.pveNode), false);
   takeField("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId), false);
+  takeField("pveStore", cfg.pveStorage, sizeof(cfg.pveStorage), false);
   takeField("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret), true);
   lockData();
   integrations = cfg;

@@ -376,5 +376,8 @@ void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache
     case HOME_WIDGET_PVE_STORAGE:
       drawPveStorageWidget(x, y, w, h, cache, force);
       break;
+    case HOME_WIDGET_PVE_STORAGE_WIDE:
+      drawPveStorageListWidget(x, y, w, h, cache, force);
+      break;
   }
 }

@@ -107,7 +107,6 @@ void ensureProxmox() {
     return;
   }
 
-  double fullest = -1;
   for (JsonObjectConst item : items) {
     const char* type = item["type"] | "";
     if (strcmp(type, "qemu") == 0 || strcmp(type, "lxc") == 0) {
@@ -115,16 +114,37 @@ void ensureProxmox() {
       next.guestsTotal++;
       if (strcmp(item["status"] | "", "running") == 0) next.guestsRunning++;
     } else if (strcmp(type, "storage") == 0 && strcmp(item["node"] | "", next.node) == 0) {
+      // Disabled or unreachable storages report no size.
       double total = item["maxdisk"] | 0.0;
-      double used = item["disk"] | 0.0;
-      if (total <= 0) continue;
-      if (used / total > fullest) {
-        fullest = used / total;
-        strlcpy(next.storage, item["storage"] | "", sizeof(next.storage));
-        next.storageUsed = used;
-        next.storageTotal = total;
-      }
+      if (total <= 0 || next.storageCount >= PVE_MAX_STORAGES) continue;
+      PveStorage& st = next.storages[next.storageCount++];
+      strlcpy(st.name, item["storage"] | "", sizeof(st.name));
+      st.used = item["disk"] | 0.0;
+      st.total = total;
     }
+  }
+
+  // Fullest first (a handful of items, so a simple insertion sort).
+  for (int i = 1; i < next.storageCount; i++) {
+    PveStorage st = next.storages[i];
+    int j = i - 1;
+    while (j >= 0 && next.storages[j].used / next.storages[j].total < st.used / st.total) {
+      next.storages[j + 1] = next.storages[j];
+      j--;
+    }
+    next.storages[j + 1] = st;
+  }
+
+  // The small widget's storage: the one chosen in the settings if it exists,
+  // otherwise the fullest.
+  if (next.storageCount > 0) {
+    const PveStorage* pick = &next.storages[0];
+    for (int i = 0; i < next.storageCount; i++) {
+      if (cfg.pveStorage[0] && strcmp(next.storages[i].name, cfg.pveStorage) == 0) pick = &next.storages[i];
+    }
+    strlcpy(next.storage, pick->name, sizeof(next.storage));
+    next.storageUsed = pick->used;
+    next.storageTotal = pick->total;
   }
 
   next.ok = true;

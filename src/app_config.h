@@ -126,7 +126,8 @@ enum HomeWidgetType {
   HOME_WIDGET_PRINTER_WIDE, // full width
   HOME_WIDGET_PVE_NODE,
   HOME_WIDGET_PVE_GUESTS,
-  HOME_WIDGET_PVE_STORAGE
+  HOME_WIDGET_PVE_STORAGE,
+  HOME_WIDGET_PVE_STORAGE_WIDE  // full width
 };
 
 // Widget screens: each has 3 rows of 2 cells. A full-width widget in a row's
@@ -146,6 +147,7 @@ struct IntegrationConfig {
   char pveNode[32];     // optional; empty = first node
   char pveTokenId[64];  // e.g. root@pam!deskbuddy
   char pveSecret[64];   // the token's UUID
+  char pveStorage[24];  // storage for the small widget; empty = the fullest
   char bblHost[40];     // Bambu Lab printer IP address
   char bblSerial[24];
   char bblCode[16];     // LAN access code (shown on the printer)
