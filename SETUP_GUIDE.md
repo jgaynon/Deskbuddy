@@ -301,7 +301,7 @@ To start it automatically, create a Windows Task Scheduler task that runs at log
 
 ### PC stats widget
 
-While it runs with `--watch`, the same script also sends your PC's CPU and GPU load and temperature and its RAM use, every 10 seconds (change it with `--pc-interval`, or turn it off with `--pc-interval 0`). Add **PC stats** to a screen to see them.
+While it runs with `--watch`, the same script also sends your PC's CPU and GPU load and temperature and its RAM use, every 3 seconds (change it with `--pc-interval`, or turn it off with `--pc-interval 0`). Add **PC stats** to a screen to see them.
 
 - Temperatures come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor): run it, and turn on **Options > Remote Web Server** (port 8085)
 - Without it, the widget still shows CPU load and RAM (from Windows), and GPU load and temperature if you have an NVIDIA graphics card

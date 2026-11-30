@@ -24,7 +24,7 @@ Usage:
 The device password (if you set one on Deskbuddy) is read from --password or the
 DESKBUDDY_PASSWORD environment variable.
 
-PC stats (every --pc-interval seconds, default 10; 0 = off) come from
+PC stats (every --pc-interval seconds, default 3; 0 = off) come from
 LibreHardwareMonitor's web server (Options > Remote Web Server, port 8085) when
 it is running, which gives temperatures too. Without it, the script still sends
 CPU load and RAM (from Windows) and the GPU from nvidia-smi if there is one.
@@ -812,8 +812,8 @@ def main():
     p_push.add_argument("--codex-exe", default=None, help="path to codex.exe (default: found automatically)")
     p_push.add_argument("--no-claude-api", action="store_true",
                         help="don't call Anthropic's usage endpoint; use only the status line cache")
-    p_push.add_argument("--pc-interval", type=int, default=10, metavar="SECONDS",
-                        help="send PC stats every N seconds with --watch (default 10, 0 = off)")
+    p_push.add_argument("--pc-interval", type=int, default=3, metavar="SECONDS",
+                        help="send PC stats every N seconds with --watch (default 3, 0 = off)")
     p_push.add_argument("--firmware", default=None, metavar="PATH",
                         help="with --watch: install this .bin on Deskbuddy whenever it changes")
 
