@@ -20,6 +20,14 @@ String bytesText(double bytes) {
   return String(buf);
 }
 
+// "5.3/7.1 TB" when both are in the same unit, else "800 GB/1.2 TB".
+String usedOfTotalText(double used, double total) {
+  String u = bytesText(used), t = bytesText(total);
+  int us = u.lastIndexOf(' '), ts = t.lastIndexOf(' ');
+  if (us > 0 && ts > 0 && u.substring(us) == t.substring(ts)) return u.substring(0, us) + "/" + t;
+  return u + "/" + t;
+}
+
 String uptimeShort(uint32_t seconds) {
   if (seconds >= 86400) return "up " + String(seconds / 86400) + "d";
   if (seconds >= 3600) return "up " + String(seconds / 3600) + "h";
@@ -222,7 +230,7 @@ void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool forc
   float pct = s.storageTotal > 0 ? (float)(s.storageUsed / s.storageTotal * 100.0) : -1;
   String label = s.storage[0] ? String(s.storage) : String("Storage");
   String value = pct >= 0 ? String((int)lroundf(pct)) + "%" : String("--");
-  String detail = pct >= 0 ? bytesText(s.storageUsed) + " / " + bytesText(s.storageTotal) : String("No storage");
+  String detail = pct >= 0 ? usedOfTotalText(s.storageUsed, s.storageTotal) : String("No storage");
   uint16_t color = s.ok && pct >= 0 ? usageBarColor(pct) : COL_DIM;
   if (unchanged(String("pvestorage|") + label + "|" + value + "|" + detail + "|" + String(color), cache, force)) return;
 
