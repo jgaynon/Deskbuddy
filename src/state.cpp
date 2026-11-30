@@ -32,6 +32,7 @@ String notesText = "No notes yet.";
 String buddyNickname = "";
 ScreenConfig screens[SCREEN_COUNT];  // filled by loadStoredSettings()
 int screenRotateSec = 0;
+uint32_t graphCells = 0;
 IntegrationConfig integrations = {};
 int timerPresetMin[6] = {1, 5, 10, 15, 25, 30};
 bool flashModeEnabled = false;
@@ -97,6 +98,9 @@ float uvIndex = NAN;
 time_t lastWeatherFetch = 0;
 float kpIndex = NAN;
 time_t lastKpFetch = 0;
+WeatherHistory weatherHistory = {0, -1, {}, {}, {}, {}};
+float kpHistory[KP_HISTORY];
+int kpHistoryCount = 0;
 int sunriseMin = -1;
 int sunsetMin = -1;
 time_t lastSyncTime = 0;

@@ -95,6 +95,7 @@ constexpr int PAGE_WIDGET_H = HOME_WIDGET_H;
 constexpr unsigned long CLOCK_TICK_MS = 1000;
 constexpr unsigned long ALERT_DIALOG_MS = 60UL * 1000UL;
 constexpr uint32_t PROXMOX_INTERVAL_SEC = 30;
+constexpr uint32_t ZFS_INTERVAL_SEC = 5 * 60;
 constexpr uint32_t WEATHER_INTERVAL_SEC = 10 * 60;
 constexpr uint32_t KP_INTERVAL_SEC = 10 * 60;
 
@@ -105,9 +106,10 @@ constexpr uint32_t KP_INTERVAL_SEC = 10 * 60;
 enum Page {
   PAGE_HOME = 0,  // the widget screens
   PAGE_NOTES = 1,
-  PAGE_STATUS = 2
+  PAGE_STATUS = 2,
+  PAGE_ENERGY = 3  // only in the nav bar when Octopus Agile is set up
 };
-constexpr int NAV_BUTTON_COUNT = 3;
+constexpr int NAV_MAX_BUTTONS = 4;
 
 enum HomeWidgetType {
   HOME_WIDGET_NONE = 0,
@@ -127,7 +129,8 @@ enum HomeWidgetType {
   HOME_WIDGET_PVE_NODE,
   HOME_WIDGET_PVE_GUESTS,
   HOME_WIDGET_PVE_STORAGE,
-  HOME_WIDGET_PVE_STORAGE_WIDE  // full width
+  HOME_WIDGET_PVE_STORAGE_WIDE,  // full width
+  HOME_WIDGET_PC
 };
 
 // Widget screens: each has 3 rows of 2 cells. A full-width widget in a row's
@@ -151,7 +154,22 @@ struct IntegrationConfig {
   char bblHost[40];     // Bambu Lab printer IP address
   char bblSerial[24];
   char bblCode[16];     // LAN access code (shown on the printer)
+  char agileRegion[2];  // Octopus Agile region letter A-P; empty = off
+  char agileProduct[28];  // empty = AGILE_DEFAULT_PRODUCT
 };
+
+// Hourly weather for the graphs: 24 hours back, the current hour and 11 ahead.
+constexpr int WEATHER_PAST_HOURS = 24;
+constexpr int WEATHER_HOURS = 36;
+struct WeatherHistory {
+  int count;
+  int nowIndex;  // the current hour, -1 = unknown
+  float temp[WEATHER_HOURS];  // C
+  float rain[WEATHER_HOURS];  // mm
+  float wind[WEATHER_HOURS];  // m/s
+  float uv[WEATHER_HOURS];
+};
+constexpr int KP_HISTORY = 16;  // 48 hours of 3-hour Kp values
 
 // AI usage (pushed from a PC script to POST /api/usage). Each row is one
 // service. percent is the main window (e.g. 5 hours), percent2 an optional

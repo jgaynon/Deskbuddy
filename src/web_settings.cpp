@@ -153,6 +153,24 @@ void printIntegrationsPanel(Print& page) {
   page.print("</select><div class='muted' style='margin-top:8px;'>The full-width storage widget always shows the three fullest.</div></div>");
   page.print("</div></div>");
 
+  static AgileStatus agile;  // too big for the stack
+  agileSnapshot(agile);
+  String agileGood = String("Connected, ") + agile.count + " prices";
+  page.print("<div class='settings-block'><span class='settings-title'>Octopus Agile</span>");
+  page.print("<div class='settings-desc'>Adds an <b>Energy</b> page with the price now, the cheapest two hours coming up and a chart of the prices Octopus has published. Your region is the one on your bill (or look up your postcode on Octopus's site). No account details are needed.</div>");
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
+              htmlEscape(integrationStatusText(agile.configured, agile.ok, agile.problem, agileGood)).c_str());
+  page.print("<div class='grid'>");
+  page.print("<div><label class='label'>Region</label><select name='agRegion'>");
+  page.printf("<option value=''%s>Off</option>", cfg.agileRegion[0] ? "" : " selected");
+  for (const char* r = "ABCDEFGHJKLMNP"; *r; r++) {
+    page.printf("<option value='%c'%s>%c: %s</option>", *r, cfg.agileRegion[0] == *r ? " selected" : "", *r, agileRegionName(*r));
+  }
+  page.print("</select></div>");
+  page.printf("<div><label class='label'>Product code</label><input name='agProduct' maxlength='27' placeholder='%s' value='%s'></div>",
+              AGILE_DEFAULT_PRODUCT, htmlEscape(cfg.agileProduct).c_str());
+  page.print("</div><div class='muted' style='margin-top:8px;'>Leave the product code empty unless Octopus moves you to a newer Agile tariff.</div></div>");
+
   page.print("</div></div>");
 }
 
@@ -527,6 +545,18 @@ void handleSave() {
   takeField("pveNode", cfg.pveNode, sizeof(cfg.pveNode), false);
   takeField("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId), false);
   takeField("pveStore", cfg.pveStorage, sizeof(cfg.pveStorage), false);
+  takeField("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion), false);
+  if (!strchr("ABCDEFGHJKLMNP", cfg.agileRegion[0]) ) cfg.agileRegion[0] = 0;
+  takeField("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct), false);
+  // Product codes look like AGILE-24-10-01: keep letters, digits and dashes.
+  {
+    size_t out = 0;
+    for (size_t i = 0; cfg.agileProduct[i]; i++) {
+      char c = toupper((unsigned char)cfg.agileProduct[i]);
+      if (isalnum((unsigned char)c) || c == '-') cfg.agileProduct[out++] = c;
+    }
+    cfg.agileProduct[out] = 0;
+  }
   takeField("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret), true);
   lockData();
   integrations = cfg;

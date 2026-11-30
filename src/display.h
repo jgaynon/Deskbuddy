@@ -6,6 +6,9 @@ void drawTopBar(const String& title);
 void updateTopBarClock(bool show);
 void drawNavBar();
 void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent = false);
+// Set when a sprite couldn't be created (memory is short, e.g. while every
+// download runs at start-up). Callers clear it and draw again later.
+extern bool spriteAllocFailed;
 extern void (*spriteCaptureHook)(TFT_eSprite& spr);
 void pushSpriteAndDelete(TFT_eSprite& spr, int x, int y);
 void drawCleanSunIcon(TFT_eSprite& spr, int cx, int cy, uint16_t c);

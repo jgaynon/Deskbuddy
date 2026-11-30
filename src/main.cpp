@@ -13,11 +13,12 @@ void waitForNtpTime() {
   }
 }
 
-// Shows a pending "print finished/failed" pop-up from the fetch task.
+// Shows a pending pop-up from the fetch task: print finished/failed, ZFS pool problem.
 void showPendingAlerts() {
   char title[sizeof(alertTitle)];
   char detail[sizeof(alertDetail)];
   if (takePrinterAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
+  else if (takePveAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
 }
 
 void setup() {

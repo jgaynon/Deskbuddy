@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Send Claude and ChatGPT plan usage from this PC to Deskbuddy's "AI usage" widget.
+"""Send Claude and ChatGPT plan usage from this PC to Deskbuddy's "AI usage" widget,
+and the PC's CPU, GPU and RAM use to its "PC stats" widget.
 
 Data sources, best first. None of them are official APIs, so any may change:
   * Claude
@@ -23,6 +24,11 @@ Usage:
 The device password (if you set one on Deskbuddy) is read from --password or the
 DESKBUDDY_PASSWORD environment variable.
 
+PC stats (every --pc-interval seconds, default 10; 0 = off) come from
+LibreHardwareMonitor's web server (Options > Remote Web Server, port 8085) when
+it is running, which gives temperatures too. Without it, the script still sends
+CPU load and RAM (from Windows) and the GPU from nvidia-smi if there is one.
+
 Firmware updates: with --firmware PATH (and --watch), the script also installs
 PATH on Deskbuddy over WiFi whenever that file changes, so dropping a freshly
 built .bin there is all an update takes. Each attempt is recorded in
@@ -35,7 +41,9 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -53,6 +61,7 @@ CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 CLAUDE_MIN_INTERVAL = 180      # seconds between endpoint calls (it rate-limits hard)
 CLAUDE_MAX_BACKOFF = 15 * 60   # cap for the 429 backoff
 CODEX_MIN_INTERVAL = 120       # seconds between app-server queries
+LHM_URL = "http://localhost:8085/data.json"  # LibreHardwareMonitor's web server
 
 
 def log(msg):
@@ -421,15 +430,141 @@ def build_payload(args, claude_src, chatgpt_src):
     ]}
 
 
-def send(host, password, payload, timeout=5):
+def send(host, password, payload, timeout=5, path="/api/usage"):
     body = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(f"http://{host}/api/usage", data=body, method="POST")
+    req = urllib.request.Request(f"http://{host}{path}", data=body, method="POST")
     req.add_header("Content-Type", "application/json")
     if password:
         token = base64.b64encode(f"admin:{password}".encode("utf-8")).decode("ascii")
         req.add_header("Authorization", f"Basic {token}")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.status, resp.read().decode("utf-8", errors="replace")
+
+
+# ---------------------------------------------------------------------------
+# PC stats
+# ---------------------------------------------------------------------------
+def _sensor_number(text):
+    """'70.1 °C' or '14,1 %' -> 70.1 / 14.1; None if there is no number."""
+    m = re.match(r"\s*(-?\d+(?:[.,]\d+)?)", text or "")
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def _lhm_sensors(timeout=2):
+    """LibreHardwareMonitor's sensors as {SensorId: (name, value)}."""
+    with urllib.request.urlopen(LHM_URL, timeout=timeout) as resp:
+        tree = json.load(resp)
+    sensors = {}
+
+    def walk(node):
+        sid = node.get("SensorId")
+        if sid:
+            value = _sensor_number(node.get("Value"))
+            if value is not None:
+                sensors[sid] = (node.get("Text", ""), value)
+        for child in node.get("Children", []):
+            walk(child)
+
+    walk(tree)
+    return sensors
+
+
+def _first(sensors, pattern, prefer=()):
+    """The value of the first sensor whose id matches pattern; names in prefer win."""
+    matches = [(sid, name, v) for sid, (name, v) in sensors.items() if re.fullmatch(pattern, sid)]
+    for wanted in prefer:
+        for sid, name, v in matches:
+            if name == wanted:
+                return v
+    return matches[0][2] if matches else None
+
+
+class _WindowsCpu:
+    """CPU load from GetSystemTimes, between two calls (no extra packages)."""
+
+    def __init__(self):
+        self.last = None
+
+    def percent(self):
+        if sys.platform != "win32":
+            return None
+        import ctypes
+        from ctypes import wintypes
+        idle, kernel, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+        if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+            return None
+        to_int = lambda ft: (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+        now = (to_int(idle), to_int(kernel), to_int(user))
+        last, self.last = self.last, now
+        if not last:
+            return None
+        d_idle, d_kernel, d_user = (a - b for a, b in zip(now, last))
+        total = d_kernel + d_user  # kernel time includes idle time
+        return round(100.0 * (total - d_idle) / total, 1) if total > 0 else None
+
+
+def _windows_ram_percent():
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+    status = MEMORYSTATUSEX()
+    status.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return None
+    return float(status.dwMemoryLoad)
+
+
+def _nvidia_smi():
+    """(load %, temperature C) of the first NVIDIA GPU, or (None, None)."""
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return None, None
+    try:
+        out = subprocess.run([exe, "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        load, temp = (float(v) for v in out.splitlines()[0].split(","))
+        return load, temp
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None, None
+
+
+class PcStats:
+    def __init__(self):
+        self.cpu = _WindowsCpu()
+        self.cpu.percent()  # the first reading starts the measurement
+
+    def read(self):
+        stats = {"name": socket.gethostname()[:19]}
+        try:
+            s = _lhm_sensors()
+            stats["cpu"] = _first(s, r"/(amdcpu|intelcpu)/\d+/load/0")
+            stats["cpu_temp"] = _first(s, r"/(amdcpu|intelcpu)/\d+/temperature/\d+",
+                                       prefer=("Core (Tctl/Tdie)", "CPU Package", "Core (Tctl)", "CPU Total"))
+            stats["gpu"] = _first(s, r"/gpu-(nvidia|amd|intel)/\d+/load/0")
+            stats["gpu_temp"] = _first(s, r"/gpu-(nvidia|amd|intel)/\d+/temperature/0")
+            stats["ram"] = _first(s, r"/ram/load/0")
+        except (urllib.error.URLError, OSError, ValueError):
+            pass  # LibreHardwareMonitor isn't running: use what Windows and nvidia-smi give
+        if stats.get("cpu") is None:
+            stats["cpu"] = self.cpu.percent()
+        else:
+            self.cpu.percent()
+        if stats.get("ram") is None:
+            stats["ram"] = _windows_ram_percent()
+        if stats.get("gpu") is None:
+            stats["gpu"], gpu_temp = _nvidia_smi()
+            if stats.get("gpu_temp") is None:
+                stats["gpu_temp"] = gpu_temp
+        return {k: (round(v, 1) if isinstance(v, float) else v) for k, v in stats.items() if v is not None}
 
 
 FIRMWARE_STATUS = os.path.join(HOME, ".deskbuddy", "firmware_status.json")
@@ -599,15 +734,51 @@ def push_once(args, password, claude_src, chatgpt_src):
         print(f"[{stamp}] could not reach {args.host}: {e}", file=sys.stderr)
 
 
+class PcPusher:
+    """Sends PC stats every interval; logs only when sending starts failing or recovers."""
+
+    def __init__(self, host, password, interval):
+        self.host, self.password, self.interval = host, password, interval
+        self.stats = PcStats()
+        self.next = 0.0
+        self.failing = False
+
+    def tick(self, now, dry_run=False):
+        if now < self.next:
+            return
+        self.next = now + self.interval
+        payload = self.stats.read()
+        if dry_run:
+            print("PC stats:", json.dumps(payload))
+            return
+        try:
+            send(self.host, self.password, payload, path="/api/pc")
+            if self.failing:
+                log("PC stats: sending again")
+            self.failing = False
+        except (urllib.error.URLError, OSError) as e:
+            if not self.failing:
+                log(f"PC stats: could not send to {self.host}: {e}")
+            self.failing = True
+
+
 def run_push(args):
     password = args.password or os.environ.get("DESKBUDDY_PASSWORD", "")
     claude_src, chatgpt_src = Source(), Source()
     firmware = None
     if args.firmware and args.watch and not args.dry_run:
         firmware = FirmwareWatcher(os.path.abspath(args.firmware), args.host, password)
+    pc = PcPusher(args.host, password, args.pc_interval) if args.pc_interval > 0 else None
+    if pc and args.dry_run:
+        time.sleep(1)  # CPU load is measured between two readings
     next_push = 0.0
     while True:
         now = time.time()
+        if pc:
+            try:
+                pc.tick(now, args.dry_run)
+            except Exception as e:  # never let a sensor problem stop the usage pushes
+                log(f"PC stats error: {e}")
         if now >= next_push:
             push_once(args, password, claude_src, chatgpt_src)
             if not args.watch:
@@ -620,7 +791,8 @@ def run_push(args):
                 log(f"firmware watcher error: {e}")
             time.sleep(1)
         else:
-            time.sleep(max(0.0, next_push - time.time()))
+            wake = next_push if not pc else min(next_push, pc.next)
+            time.sleep(max(0.0, wake - time.time()))
 
 
 def main():
@@ -640,6 +812,8 @@ def main():
     p_push.add_argument("--codex-exe", default=None, help="path to codex.exe (default: found automatically)")
     p_push.add_argument("--no-claude-api", action="store_true",
                         help="don't call Anthropic's usage endpoint; use only the status line cache")
+    p_push.add_argument("--pc-interval", type=int, default=10, metavar="SECONDS",
+                        help="send PC stats every N seconds with --watch (default 10, 0 = off)")
     p_push.add_argument("--firmware", default=None, metavar="PATH",
                         help="with --watch: install this .bin on Deskbuddy whenever it changes")
 

@@ -1,0 +1,30 @@
+// Octopus Agile electricity prices (UK), from Octopus's public API. No account
+// or key is needed: only the tariff's region.
+#pragma once
+
+constexpr const char* AGILE_DEFAULT_PRODUCT = "AGILE-24-10-01";
+constexpr int AGILE_MAX_SLOTS = 100;  // half-hour slots: up to ~2 days ahead
+constexpr uint32_t AGILE_INTERVAL_SEC = 10 * 60;
+
+struct AgileSlot {
+  time_t start;  // UTC
+  float price;   // pence per kWh including VAT
+};
+
+struct AgileStatus {
+  bool configured;
+  bool ok;        // the last fetch worked
+  bool hasData;
+  char problem[24];
+  int count;      // slots, oldest first, starting with the current one
+  AgileSlot slots[AGILE_MAX_SLOTS];
+};
+
+void agileSnapshot(AgileStatus& out);
+bool agileConfigured();
+int agileSlotAt(const AgileStatus& s, time_t t);  // index of the slot containing t, or -1
+uint16_t agilePriceColor(float pence);
+String agilePriceText(float pence);  // "23.7p"
+void ensureAgile();       // fetch task
+void agileRefreshNow();
+const char* agileRegionName(char region);

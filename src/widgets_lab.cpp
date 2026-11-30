@@ -233,7 +233,7 @@ void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) 
 
   float cpuPct = s.cpu * 100.0f;
   float memPct = s.memTotal > 0 ? (float)(s.memUsed / s.memTotal * 100.0) : -1;
-  String corner = s.ok ? uptimeShort(s.uptimeSec) : String("old");
+  String corner = s.zfsProblem ? String("ZFS!") : s.ok ? uptimeShort(s.uptimeSec) : String("old");
   String key = String("pvenode|") + s.node + "|" + String(cpuPct, 0) + "|" + String(memPct, 0) + "|" + corner;
   if (unchanged(key, cache, force)) return;
 
@@ -242,7 +242,7 @@ void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) 
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
   sprSmall.drawString(fitText(sprSmall, s.node, 1, w - 60), 10, 5, 1);
   sprSmall.setTextDatum(TR_DATUM);
-  sprSmall.setTextColor(s.ok ? COL_DIM : COL_RED, COL_PANEL);
+  sprSmall.setTextColor(s.ok && !s.zfsProblem ? COL_DIM : COL_RED, COL_PANEL);
   sprSmall.drawString(corner, w - 10, 5, 1);
 
   const char* names[2] = {"CPU", "RAM"};
@@ -346,6 +346,59 @@ void drawPveStorageListWidget(int x, int y, int w, int h, uint32_t& cache, bool 
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(color, COL_PANEL);
     sprSmall.drawString(String((int)lroundf(pct)) + "%", w - 10, rowY, 2);
+  }
+  sprSmall.setTextDatum(TL_DATUM);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+// =========================================================
+// PC STATS
+// =========================================================
+// The PC's name and RAM on top, then CPU and GPU: temperature, load and a bar.
+void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  const PcStats& p = pcStats;
+  if (!pcStatsFresh()) {
+    String big = p.hasData ? "Offline" : "No data";
+    String detail = p.hasData ? String(p.name) : String("Start PC script");
+    if (!unchanged(String("pcnotice|") + big + "|" + detail, cache, force)) {
+      drawNoticeCard(x, y, w, h, "PC", big, detail, COL_DIM);
+    }
+    return;
+  }
+
+  String ram = isnan(p.ram) ? String("") : "RAM " + String((int)lroundf(p.ram)) + "%";
+  const char* names[2] = {"CPU", "GPU"};
+  float loads[2] = {p.cpu, p.gpu};
+  float temps[2] = {p.cpuTemp, p.gpuTemp};
+  String key = String("pc|") + p.name + "|" + ram;
+  for (int i = 0; i < 2; i++) {
+    key += "|" + (isnan(loads[i]) ? String("-") : String((int)lroundf(loads[i]))) + "," +
+           (isnan(temps[i]) ? String("-") : formatDisplayTemp(temps[i]));
+  }
+  if (unchanged(key, cache, force)) return;
+
+  makeSpriteCard(sprSmall, w, h, true);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString(fitText(sprSmall, p.name, 1, w - 70), 10, 5, 1);
+  sprSmall.setTextDatum(TR_DATUM);
+  sprSmall.drawString(ram, w - 10, 5, 1);
+
+  for (int i = 0; i < 2; i++) {
+    int rowY = 16 + i * 25;
+    float load = loads[i];
+    uint16_t color = isnan(load) ? COL_DIM : usageBarColor(load);
+    sprSmall.setTextDatum(TL_DATUM);
+    sprSmall.setTextColor(COL_TEXT, COL_PANEL);
+    sprSmall.drawString(names[i], 10, rowY, 2);
+    if (!isnan(temps[i])) {
+      sprSmall.setTextColor(COL_DIM, COL_PANEL);
+      sprSmall.drawString(formatDisplayTemp(temps[i]), 10 + sprSmall.textWidth(names[i], 2) + 5, rowY + 5, 1);
+    }
+    sprSmall.setTextDatum(TR_DATUM);
+    sprSmall.setTextColor(color, COL_PANEL);
+    sprSmall.drawString(isnan(load) ? String("--") : String((int)lroundf(load)) + "%", w - 10, rowY, 2);
+    drawUsageBar(sprSmall, 10, rowY + 17, w - 20, 4, isnan(load) ? -1 : load, color);
   }
   sprSmall.setTextDatum(TL_DATUM);
   pushSpriteAndDelete(sprSmall, x, y);

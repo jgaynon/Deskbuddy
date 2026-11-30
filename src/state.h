@@ -42,6 +42,7 @@ extern String notesText;
 extern String buddyNickname;
 extern ScreenConfig screens[SCREEN_COUNT];
 extern int screenRotateSec;  // 0 = don't rotate screens automatically
+extern uint32_t graphCells;  // cells showing a graph: bit screen * CELLS_PER_SCREEN + cell
 extern IntegrationConfig integrations;  // guard with dataMutex (the fetch task reads it)
 extern int timerPresetMin[6];
 extern bool flashModeEnabled;
@@ -116,6 +117,9 @@ extern float uvIndex;
 extern time_t lastWeatherFetch;
 extern float kpIndex;
 extern time_t lastKpFetch;
+extern WeatherHistory weatherHistory;  // guard with dataMutex
+extern float kpHistory[KP_HISTORY];    // oldest first; guard with dataMutex
+extern int kpHistoryCount;
 extern int sunriseMin;  // minutes after local midnight
 extern int sunsetMin;
 extern time_t lastSyncTime;

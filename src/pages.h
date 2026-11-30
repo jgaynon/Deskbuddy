@@ -20,3 +20,11 @@ bool handleHomeTouch(int x, int y);
 bool handleAlertTouch(int x, int y);
 bool handleStatusTouch(int x, int y);
 void handleNavTouch(int x, int y);
+int navPageCount();
+Page navPageAt(int index);
+const char* navPageName(Page page);
+
+// energy_page.cpp
+void drawEnergyPageFull();
+void updateEnergyDynamic();
+void drawEnergyPreview(int part, bool demo);

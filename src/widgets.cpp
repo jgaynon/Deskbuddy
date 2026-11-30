@@ -30,17 +30,22 @@ void clearWidgetCaches() {
 // shows has changed, unless force is set.
 void drawScreenWidgets(bool force) {
   const ScreenConfig& screen = screens[currentScreen];
+  spriteAllocFailed = false;
   for (int row = 0; row < CELLS_PER_SCREEN / 2; row++) {
     int left = row * 2;
     int x, y, w, h;
     if (isWideWidget(screen.cells[left])) {
       getCellRect(left, true, x, y, w, h);
       drawWidget(screen.cells[left], x, y, w, h, cacheCells[left], force);
+      if (spriteAllocFailed) cacheCells[left] = 0;  // try again next time
+      spriteAllocFailed = false;
       continue;
     }
     for (int cell = left; cell <= left + 1; cell++) {
       getCellRect(cell, false, x, y, w, h);
-      drawWidget(screen.cells[cell], x, y, w, h, cacheCells[cell], force);
+      drawWidget(screen.cells[cell], x, y, w, h, cacheCells[cell], force, isGraphCell(currentScreen, cell));
+      if (spriteAllocFailed) cacheCells[cell] = 0;  // try again next time
+      spriteAllocFailed = false;
     }
   }
 }
@@ -324,7 +329,11 @@ void drawMoonWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
-void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force) {
+void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force, bool graph) {
+  if (graph && widgetHasGraph(type)) {
+    drawGraphWidget(type, x, y, w, h, cache, force);
+    return;
+  }
   switch (type) {
     case HOME_WIDGET_NONE:
       break;
@@ -378,6 +387,9 @@ void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache
       break;
     case HOME_WIDGET_PVE_STORAGE_WIDE:
       drawPveStorageListWidget(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_PC:
+      drawPcWidget(x, y, w, h, cache, force);
       break;
   }
 }

@@ -51,11 +51,11 @@ bool fetchWeather() {
   // One request covers current conditions, this hour's rain, today's range and
   // today's sunrise/sunset. Times come back as Unix timestamps and are shown in
   // the device's own time zone.
-  char url[420];
+  char url[512];
   snprintf(url, sizeof(url),
            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
            "&current=temperature_2m,wind_speed_10m,wind_direction_10m,uv_index"
-           "&hourly=precipitation&forecast_hours=1"
+           "&hourly=temperature_2m,precipitation,wind_speed_10m,uv_index&past_hours=24&forecast_hours=12"
            "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset"
            "&forecast_days=1&timezone=auto&timeformat=unixtime&wind_speed_unit=ms",
            LAT, LNG);
@@ -73,7 +73,25 @@ bool fetchWeather() {
   uvIndex = current["uv_index"] | NAN;
   tempMaxC = daily["temperature_2m_max"][0] | NAN;
   tempMinC = daily["temperature_2m_min"][0] | NAN;
-  precipMm = doc["hourly"]["precipitation"][0] | NAN;
+
+  // Hourly values for the graphs; the current hour also gives this hour's rain.
+  JsonObjectConst hourly = doc["hourly"];
+  JsonArrayConst times = hourly["time"];
+  WeatherHistory hist = {};
+  hist.nowIndex = -1;
+  time_t nowT = time(nullptr);
+  hist.count = min((int)times.size(), WEATHER_HOURS);
+  for (int i = 0; i < hist.count; i++) {
+    hist.temp[i] = hourly["temperature_2m"][i] | NAN;
+    hist.rain[i] = hourly["precipitation"][i] | NAN;
+    hist.wind[i] = hourly["wind_speed_10m"][i] | NAN;
+    hist.uv[i] = hourly["uv_index"][i] | NAN;
+    if (times[i].as<int64_t>() <= (int64_t)nowT) hist.nowIndex = i;
+  }
+  precipMm = hist.nowIndex >= 0 ? hist.rain[hist.nowIndex] : NAN;
+  lockData();
+  weatherHistory = hist;
+  unlockData();
 
   time_t sunrise = daily["sunrise"][0].as<int64_t>();
   time_t sunset = daily["sunset"][0].as<int64_t>();
@@ -108,6 +126,20 @@ bool fetchKpIndex() {
     return false;
   }
   kpIndex = kp;
+
+  // The last 48 hours (16 three-hour values), oldest first.
+  float recent[KP_HISTORY];
+  int found = 0;
+  JsonArrayConst rows = doc.as<JsonArrayConst>();
+  for (int i = (int)rows.size() - 1; i >= 0 && found < KP_HISTORY; i--) {
+    float v;
+    if (kpFromEntry(rows[i], v)) recent[found++] = v;
+  }
+  lockData();
+  kpHistoryCount = found;
+  for (int i = 0; i < found; i++) kpHistory[i] = recent[found - 1 - i];
+  unlockData();
+
   lastKpFetch = time(nullptr);
   lastSyncTime = lastKpFetch;
   return true;

@@ -17,10 +17,12 @@ void fetcherTask(void*) {
         lastWeatherFetch = 0;
         lastKpFetch = 0;
         proxmoxRefreshNow();
+        agileRefreshNow();
       }
       ensureWeather();
       ensureKpIndex();
       ensureProxmox();
+      ensureAgile();
       printerService();
     } else {
       printerDisconnect();

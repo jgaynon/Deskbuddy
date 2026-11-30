@@ -79,12 +79,13 @@ void drawNavBar() {
   tft.fillRect(0, y, SCREEN_W, NAV_H, COL_PANEL_ALT);
   tft.drawFastHLine(0, y, SCREEN_W, COL_STROKE);
 
-  const int btnW = SCREEN_W / NAV_BUTTON_COUNT;
-  const char* names[NAV_BUTTON_COUNT] = {"Home", "Notes", "Status"};
+  const int count = navPageCount();
+  const int btnW = SCREEN_W / count;
 
-  for (int i = 0; i < NAV_BUTTON_COUNT; i++) {
+  for (int i = 0; i < count; i++) {
     int bx = i * btnW;
-    bool active = ((int)currentPage == i);
+    Page page = navPageAt(i);
+    bool active = currentPage == page;
 
     uint16_t bg = active ? COL_ACCENT : COL_PANEL;
     uint16_t fg = active ? TFT_BLACK : COL_TEXT;
@@ -94,15 +95,17 @@ void drawNavBar() {
 
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(fg, bg);
-    tft.drawString(names[i], bx + btnW / 2, y + NAV_H / 2, 1);
+    tft.drawString(navPageName(page), bx + btnW / 2, y + NAV_H / 2, 1);
   }
 
   tft.setTextDatum(TL_DATUM);
 }
 
+bool spriteAllocFailed = false;
+
 void makeSpriteCard(TFT_eSprite& spr, int w, int h, bool accent) {
   spr.setColorDepth(16);
-  spr.createSprite(w, h);
+  if (!spr.createSprite(w, h)) spriteAllocFailed = true;
   spr.fillSprite(COL_BG);
   spr.fillRoundRect(0, 0, w, h, 10, COL_PANEL);
   spr.drawRoundRect(0, 0, w, h, 10, accent ? COL_ACCENT : COL_STROKE);

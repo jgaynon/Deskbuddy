@@ -2,6 +2,7 @@
 #pragma once
 
 constexpr int PVE_MAX_STORAGES = 8;
+constexpr int PVE_MAX_POOLS = 6;
 struct PveStorage {
   char name[24];
   double used;   // bytes
@@ -25,7 +26,21 @@ struct PveStatus {
   double storageTotal;
   PveStorage storages[PVE_MAX_STORAGES];  // the node's storages, fullest first
   int storageCount;
+  int zfsCount;       // ZFS pools on the node
+  char zfsName[PVE_MAX_POOLS][24];
+  char zfsHealth[PVE_MAX_POOLS][10];  // ONLINE, DEGRADED, FAULTED...
+  bool zfsProblem;    // a pool isn't ONLINE
 };
+
+// The last hour of CPU and RAM use, one point per poll (every 30 s).
+constexpr int PVE_HISTORY = 120;
+struct PveHistory {
+  int count;
+  uint8_t cpu[PVE_HISTORY];  // %, oldest first; 255 = no data
+  uint8_t mem[PVE_HISTORY];
+};
+void pveHistorySnapshot(PveHistory& out);
+bool takePveAlert(char* title, size_t titleSize, char* detail, size_t detailSize);
 
 PveStatus pveSnapshot();
 void ensureProxmox();        // fetch task: polls every PROXMOX_INTERVAL_SEC

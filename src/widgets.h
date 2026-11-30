@@ -16,7 +16,8 @@ uint16_t usageBarColor(float percent);
 void drawUsageBar(TFT_eSprite& spr, int x, int y, int w, int h, float percent, uint16_t color);
 void drawUsageWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawMoonWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
-void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force = false);
+void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force = false,
+                bool graph = false);
 
 // widgets_lab.cpp: other devices on the network
 extern bool printerDemo;  // /api/widget?demo=1: draw a sample print
@@ -25,3 +26,4 @@ void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force =
 void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawPveStorageListWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
+void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);

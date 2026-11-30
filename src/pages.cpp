@@ -283,10 +283,12 @@ void updateStatusDynamic() {
 }
 
 void drawCurrentPageFull() {
+  if (currentPage == PAGE_ENERGY && !agileConfigured()) currentPage = PAGE_HOME;
   switch (currentPage) {
     case PAGE_HOME:    drawHomePageFull(); break;
     case PAGE_NOTES:   drawNotesPageFull(); break;
     case PAGE_STATUS:  drawStatusPageFull(); break;
+    case PAGE_ENERGY:  drawEnergyPageFull(); break;
   }
 
   if (focusMenuOpen && currentPage == PAGE_HOME) drawFocusMenuOverlay(true);
@@ -315,6 +317,7 @@ void updateCurrentPageDynamic() {
     case PAGE_HOME:    updateHomeDynamic(); break;
     case PAGE_NOTES:   updateNotesDynamic(); break;
     case PAGE_STATUS:  updateStatusDynamic(); break;
+    case PAGE_ENERGY:  updateEnergyDynamic(); break;
   }
 }
 
@@ -400,6 +403,20 @@ bool handleHomeTouch(int x, int y) {
     }
   }
 
+  // Widgets with a graph switch between their normal look and the graph.
+  for (int cell = 0; cell < CELLS_PER_SCREEN; cell++) {
+    if (!widgetHasGraph(screen.cells[cell])) continue;
+    if (cell % 2 == 1 && isWideWidget(screen.cells[cell - 1])) continue;
+    int cellX, cellY, cellW, cellH;
+    getCellRect(cell, false, cellX, cellY, cellW, cellH);
+    if (x >= cellX && x < cellX + cellW && y >= cellY && y < cellY + cellH) {
+      toggleGraphCell(currentScreen, cell);
+      cacheCells[cell] = 0;
+      drawScreenWidgets(false);
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -433,14 +450,33 @@ bool handleStatusTouch(int x, int y) {
 // =========================================================
 // NAVIGATION
 // =========================================================
+// The nav bar: Home, Notes and Status, plus Energy when Octopus Agile is set up.
+int navPageCount() {
+  return agileConfigured() ? 4 : 3;
+}
+
+Page navPageAt(int index) {
+  const Page pages[NAV_MAX_BUTTONS] = {PAGE_HOME, PAGE_NOTES, PAGE_STATUS, PAGE_ENERGY};
+  return pages[constrain(index, 0, navPageCount() - 1)];
+}
+
+const char* navPageName(Page page) {
+  switch (page) {
+    case PAGE_HOME:   return "Home";
+    case PAGE_NOTES:  return "Notes";
+    case PAGE_STATUS: return "Status";
+    default:          return "Energy";
+  }
+}
+
 void handleNavTouch(int x, int y) {
   if (y < SCREEN_H - NAV_H) return;
 
-  int btnW = SCREEN_W / NAV_BUTTON_COUNT;
-  int idx = x / btnW;
-  if (idx < 0 || idx >= NAV_BUTTON_COUNT) return;
+  int count = navPageCount();
+  int idx = x / (SCREEN_W / count);
+  if (idx < 0 || idx >= count) return;
 
-  Page newPage = (Page)idx;
+  Page newPage = navPageAt(idx);
   if (newPage == PAGE_HOME && currentPage == PAGE_HOME) {
     nextScreen();  // Home again: next widget screen
   } else if (newPage != currentPage) {

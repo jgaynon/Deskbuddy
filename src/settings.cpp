@@ -22,6 +22,7 @@ const WidgetInfo WIDGET_CATALOG[] = {
   {HOME_WIDGET_PVE_GUESTS,   "pveguests",   "Proxmox VMs/containers",   false},
   {HOME_WIDGET_PVE_STORAGE,  "pvestorage",  "Proxmox storage",          false},
   {HOME_WIDGET_PVE_STORAGE_WIDE, "pvestoragewide", "Proxmox storage (full width)", true},
+  {HOME_WIDGET_PC,           "pc",          "PC stats",                 false},
 };
 const size_t WIDGET_CATALOG_COUNT = sizeof(WIDGET_CATALOG) / sizeof(WIDGET_CATALOG[0]);
 
@@ -160,6 +161,8 @@ void loadIntegrations() {
   loadString("bblHost", cfg.bblHost, sizeof(cfg.bblHost));
   loadString("bblSerial", cfg.bblSerial, sizeof(cfg.bblSerial));
   loadString("bblCode", cfg.bblCode, sizeof(cfg.bblCode));
+  loadString("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion));
+  loadString("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct));
   lockData();
   integrations = cfg;
   unlockData();
@@ -174,6 +177,8 @@ void saveIntegrations(const IntegrationConfig& cfg) {
   prefs.putString("bblHost", cfg.bblHost);
   prefs.putString("bblSerial", cfg.bblSerial);
   prefs.putString("bblCode", cfg.bblCode);
+  prefs.putString("agRegion", cfg.agileRegion);
+  prefs.putString("agProduct", cfg.agileProduct);
 }
 
 IntegrationConfig integrationsSnapshot() {
@@ -409,6 +414,7 @@ void loadStoredSettings() {
   devicePassword   = prefs.getString("devPass", "");
 
   screenRotateSec  = prefs.getInt("rotSec", 0);
+  graphCells       = prefs.getUInt("graphs", 0);
   loadScreens();
   loadIntegrations();
 

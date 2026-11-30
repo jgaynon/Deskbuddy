@@ -303,13 +303,59 @@ void handleInfoGet() {
       o["name"] = pve.storages[i].name;
       o["used_pct"] = lround(pve.storages[i].used / pve.storages[i].total * 100.0);
     }
+    JsonArray pools = x["zfs"].to<JsonArray>();
+    for (int i = 0; i < pve.zfsCount; i++) {
+      JsonObject o = pools.add<JsonObject>();
+      o["name"] = pve.zfsName[i];
+      o["health"] = pve.zfsHealth[i];
+    }
   }
+  PveHistory pveHist;
+  pveHistorySnapshot(pveHist);
+  x["history_points"] = pveHist.count;
+
+  JsonObject pc = doc["pc"].to<JsonObject>();
+  pc["fresh"] = pcStatsFresh();
+  if (pcStats.hasData) {
+    pc["name"] = pcStats.name;
+    pc["age_s"] = (millis() - pcStats.receivedMs) / 1000;
+    if (!isnan(pcStats.cpu)) pc["cpu"] = lroundf(pcStats.cpu);
+    if (!isnan(pcStats.gpu)) pc["gpu"] = lroundf(pcStats.gpu);
+    pc["history_points"] = pcHistoryCount;
+  }
+
+  static AgileStatus agile;  // too big for the stack
+  agileSnapshot(agile);
+  JsonObject ag = doc["agile"].to<JsonObject>();
+  ag["configured"] = agile.configured;
+  ag["ok"] = agile.ok;
+  if (agile.problem[0]) ag["problem"] = agile.problem;
+  ag["slots"] = agile.count;
+  int nowSlot = agileSlotAt(agile, time(nullptr));
+  if (nowSlot >= 0) ag["now_p"] = agile.slots[nowSlot].price;
+
+  WeatherHistory wh;
+  lockData();
+  wh = weatherHistory;
+  int kpCount = kpHistoryCount;
+  unlockData();
+  doc["history"]["weather_hours"] = wh.count;
+  doc["history"]["weather_now_index"] = wh.nowIndex;
+  doc["history"]["kp_points"] = kpCount;
 
   JsonObject scr = doc["screens"].to<JsonObject>();
   scr["current"] = currentScreen;
   JsonArray list = scr["layout"].to<JsonArray>();
   for (int i = 0; i < SCREEN_COUNT; i++) {
-    if (screenHasWidgets(i)) list.add(screenTitle(i) + ": " + screenCellsToText(screens[i]));
+    if (!screenHasWidgets(i)) continue;
+    // Cells showing a graph are marked with "*".
+    String cells;
+    for (int c = 0; c < CELLS_PER_SCREEN; c++) {
+      if (c) cells += ",";
+      cells += homeWidgetKey(screens[i].cells[c]);
+      if (isGraphCell(i, c) && widgetHasGraph(screens[i].cells[c])) cells += "*";
+    }
+    list.add(screenTitle(i) + ": " + cells);
   }
   sendJson(doc);
 }
@@ -357,6 +403,14 @@ void sendSpriteAsBmp(TFT_eSprite& spr) {
 // would look right now, and returns it as a BMP image. (The display on this
 // board can't be read back, so this is the way to see a widget remotely.)
 void handleWidgetPreview() {
+  if (server.arg("type") == "energy") {  // the Energy page: part 0 = now card, 1-2 = chart halves
+    previewClient = server.client();
+    spriteCaptureHook = sendSpriteAsBmp;
+    drawEnergyPreview(constrain((int)server.arg("part").toInt(), 0, 2), server.arg("demo") == "1");
+    spriteCaptureHook = nullptr;
+    previewClient = WiFiClient();
+    return;
+  }
   HomeWidgetType type = homeWidgetFromKey(server.arg("type"));
   if (type == HOME_WIDGET_NONE) {
     server.send(404, "text/plain", "Unknown widget type");
@@ -369,7 +423,7 @@ void handleWidgetPreview() {
   spriteCaptureHook = sendSpriteAsBmp;
   uint32_t scratchCache = 0;
   printerDemo = server.arg("demo") == "1";
-  drawWidget(type, 0, 0, w, h, scratchCache, true);
+  drawWidget(type, 0, 0, w, h, scratchCache, true, server.arg("graph") == "1");
   printerDemo = false;
   spriteCaptureHook = nullptr;
   previewClient = WiFiClient();
@@ -380,6 +434,7 @@ void setupWebServer() {
   server.on("/api/info", HTTP_GET, handleInfoGet);
   server.on("/api/widget", HTTP_GET, handleWidgetPreview);
   server.on("/api/usage", HTTP_POST, handleUsagePost);
+  server.on("/api/pc", HTTP_POST, handlePcPost);
   server.on("/api/usage", HTTP_GET, handleUsageGet);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/update", HTTP_GET, handleUpdatePage);
