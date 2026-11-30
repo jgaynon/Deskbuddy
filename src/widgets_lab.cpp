@@ -530,9 +530,25 @@ void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
     number = String(mb, mb < 100 ? 1 : 0);
     unit = "MB/s";
   }
-  String detail = !s.ok ? String(s.problem)
-                : s.queued == 0 ? String("Queue empty")
-                : String(s.queued) + " queued" + (s.secondsLeft > 0 ? ", " + shortDuration(s.secondsLeft) + " left" : String(""));
+  String detail;
+  if (!s.ok) {
+    detail = s.problem;
+  } else if (s.queued == 0) {
+    detail = "Queue empty";
+  } else {
+    // The longest wording that fits: "12 queued, 14m left", "12 queued, 14m"...
+    String queued = String(s.queued) + " queued";
+    String left = s.secondsLeft > 0 ? shortDuration(s.secondsLeft) : String("");
+    String options[3] = {left.length() ? queued + ", " + left + " left" : queued,
+                         left.length() ? queued + ", " + left : queued, queued};
+    detail = options[2];
+    for (const String& option : options) {
+      if (tft.textWidth(option, 1) <= w - 20) {
+        detail = option;
+        break;
+      }
+    }
+  }
   if (unchanged(String("dl|") + number + unit + "|" + detail + "|" + color + "|" + s.ok, cache, force)) return;
 
   makeSpriteCard(sprSmall, w, h, true);
