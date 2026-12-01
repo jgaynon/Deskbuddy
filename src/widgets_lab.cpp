@@ -499,9 +499,19 @@ String shortDuration(long seconds) {
   return String(m / 1440) + "d " + String((m % 1440) / 60) + "h";
 }
 
+// 512 -> "512 MB", 48700 -> "48 GB", 2.3 million -> "2.2 TB".
+String sizeText(float mb) {
+  if (mb < 1024.0f) return String((int)mb) + " MB";
+  float gb = mb / 1024.0f;
+  if (gb < 10.0f) return String(gb, 1) + " GB";
+  if (gb < 1024.0f) return String((int)gb) + " GB";
+  return String(gb / 1024.0f, 1) + " TB";
+}
+
 }  // namespace
 
-// The download speed (big), and the queue: how many jobs and the time left.
+// The download speed (big); the number of jobs top right; a bar for the job
+// downloading now; and the time left with the size left (or a low disk warning).
 void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   DownloadsStatus s = downloadsSnapshot();
   if (!s.configured || !s.hasData) {
@@ -530,37 +540,67 @@ void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
     number = String(mb, mb < 100 ? 1 : 0);
     unit = "MB/s";
   }
-  String detail;
+  // Bottom line: the time left on the left, and on the right the size left,
+  // or the free space when the disk is nearly full.
+  String left, right;
+  uint16_t rightColor = COL_DIM;
+  bool lowDisk = s.ok && s.diskFreeGb >= 0 && s.diskFreeGb < DOWNLOADS_LOW_DISK_GB;
   if (!s.ok) {
-    detail = s.problem;
+    left = s.problem;
   } else if (s.queued == 0) {
-    detail = "Queue empty";
+    left = "Queue empty";
   } else {
-    // The longest wording that fits: "12 queued, 14m left", "12 queued, 14m"...
-    String queued = String(s.queued) + " queued";
-    String left = s.secondsLeft > 0 ? shortDuration(s.secondsLeft) : String("");
-    String options[3] = {left.length() ? queued + ", " + left + " left" : queued,
-                         left.length() ? queued + ", " + left : queued, queued};
-    detail = options[2];
-    for (const String& option : options) {
-      if (tft.textWidth(option, 1) <= w - 20) {
-        detail = option;
-        break;
-      }
-    }
+    if (!s.paused && s.secondsLeft > 0) left = shortDuration(s.secondsLeft);
+    if (s.mbLeft > 0) right = sizeText(s.mbLeft);
+    if (!left.length()) left = right.length() ? right + " left" : String(s.queued) + " queued";
+    if (left.endsWith(" left")) right = "";
   }
-  if (unchanged(String("dl|") + number + unit + "|" + detail + "|" + color + "|" + s.ok, cache, force)) return;
+  if (lowDisk) {
+    right = sizeText(s.diskFreeGb * 1024.0f) + " free";
+    rightColor = s.diskFreeGb < DOWNLOADS_LOW_DISK_GB / 4 ? COL_RED : COL_YELLOW;
+  }
+  // Drop the right-hand text if both don't fit (the time matters more).
+  if (right.length() && tft.textWidth(left, 1) + 6 + tft.textWidth(right, 1) > w - 20) {
+    if (lowDisk) left = "";  // a nearly full disk matters more still
+    else right = "";
+  }
+  String count = s.ok && s.queued > 0 ? String(s.queued) : String("");
+  int bar = s.ok && !s.paused ? s.jobPercent : -1;
+  if (unchanged(String("dl|") + number + unit + "|" + left + "|" + right + "|" + rightColor + "|" + count + "|" +
+                    bar + "|" + color + "|" + s.ok,
+                cache, force)) {
+    return;
+  }
 
   makeSpriteCard(sprSmall, w, h, true);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
   sprSmall.drawString("Downloads", 10, 8, 2);
+  if (count.length()) {  // jobs in the queue
+    sprSmall.setTextDatum(TR_DATUM);
+    sprSmall.setTextColor(COL_TEXT, COL_PANEL);
+    sprSmall.drawString(count, w - 10, 8, 2);
+    sprSmall.setTextDatum(TL_DATUM);
+  }
   int numberW = drawBigValue(sprSmall, number, 10, 27, w - 20 - (unit.length() ? 34 : 0), s.ok ? color : COL_DIM);
   if (unit.length()) {
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
     sprSmall.drawString(unit, 10 + numberW + 4, 35, 2);
   }
-  sprSmall.setTextColor(!s.ok ? COL_RED : COL_ACCENT, COL_PANEL);
-  sprSmall.drawString(fitText(sprSmall, detail, 1, w - 20), 10, 55, 1);
+  if (bar >= 0) {  // the job downloading now
+    int barW = w - 20;
+    sprSmall.fillRect(10, 50, barW, 2, COL_STROKE);
+    sprSmall.fillRect(10, 50, barW * bar / 100, 2, COL_ACCENT);
+  }
+  if (left.length()) {
+    sprSmall.setTextColor(!s.ok ? COL_RED : COL_ACCENT, COL_PANEL);
+    sprSmall.drawString(fitText(sprSmall, left, 1, w - 20), 10, 55, 1);
+  }
+  if (right.length()) {
+    sprSmall.setTextDatum(TR_DATUM);
+    sprSmall.setTextColor(rightColor, COL_PANEL);
+    sprSmall.drawString(right, w - 10, 55, 1);
+    sprSmall.setTextDatum(TL_DATUM);
+  }
   pushSpriteAndDelete(sprSmall, x, y);
 }

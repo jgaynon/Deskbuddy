@@ -364,6 +364,12 @@ void handleInfoGet() {
     dlj["queued"] = dl.queued;
     dlj["seconds_left"] = dl.secondsLeft;
     dlj["paused"] = dl.paused;
+    dlj["mb_left"] = lround(dl.mbLeft);
+    dlj["disk_free_gb"] = lround(dl.diskFreeGb);
+    dlj["job_percent"] = dl.jobPercent;
+    static uint16_t speeds[DOWNLOADS_HISTORY];
+    dlj["history_points"] = downloadsHistorySnapshot(speeds);
+    dlj["newest_failed_at"] = downloadsNewestFailedAt();
   }
 
   AgileSummary agile = agileSummary();

@@ -202,15 +202,16 @@ The widgets: clock, week number, timer (tap it to start one), rain, outdoor temp
 
 ### History graphs
 
-Tap a weather, Kp, Proxmox node, PC stats or Pi-hole widget to switch it to a graph; tap again to switch back. Deskbuddy remembers which widgets show graphs.
+Tap a weather, Kp, Proxmox node, PC stats, Pi-hole or downloads widget to switch it to a graph; tap again to switch back. Deskbuddy remembers which widgets show graphs.
 
 - **Outdoor, wind, rain and UV:** the last 24 hours and the next 12. The dotted line is now; the forecast part is dimmed
 - **Kp index:** the last 48 hours, in 3-hour steps. The dotted line is Kp 5, where a geomagnetic storm starts
 - **Proxmox node:** CPU and RAM over the last hour
 - **PC stats:** CPU and GPU load over the last hour
 - **Pi-hole:** the share of queries blocked in each hour of the last 24 hours
+- **Downloads:** SABnzbd's download speed in MB/s over the last hour, averaged over each 30 seconds
 
-Deskbuddy collects the Proxmox and PC history itself, so after a restart those graphs fill in from the right. Time when the server or PC couldn't be reached shows as a gap.
+Deskbuddy collects the Proxmox, PC and download history itself, so after a restart those graphs fill in from the right. Time when the server or PC couldn't be reached shows as a gap.
 
 ### Endpoints for scripts
 
@@ -352,7 +353,9 @@ If you run [Scrutiny](https://github.com/AnalogJ/scrutiny), enter the address of
 
 ### Downloads (SABnzbd)
 
-Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued and the time left. Deskbuddy checks every 10 seconds.
+Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Deskbuddy checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
+
+Every 2 minutes Deskbuddy also checks SABnzbd's history, and a pop-up shows when a download fails. Failures from before Deskbuddy started don't pop up.
 
 ## 13. Energy Page (Octopus Agile)
 

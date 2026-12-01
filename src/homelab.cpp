@@ -1,6 +1,7 @@
 // Scrutiny disk health and SABnzbd downloads.
 //   Scrutiny: GET /api/summary (no login)
 //   SABnzbd:  GET /api?mode=queue&output=json&apikey=KEY
+//             GET /api?mode=history&failed_only=1 (every 2 minutes, for the failed pop-up)
 #include "app.h"
 
 namespace {
@@ -16,6 +17,21 @@ char diskAlertTitle[24];
 char diskAlertDetail[48];
 char failingBefore[40] = "";  // fetch task only: names failing at the last check
 bool firstDiskCheck = true;
+
+// Download speed history, guarded by dataMutex. Each point is the average of
+// the polls in its 30 seconds.
+uint16_t speedHistory[DOWNLOADS_HISTORY];
+int speedHistoryCount = 0;
+double speedSum = 0;        // fetch task only: polls since the last point
+int speedPolls = 0;
+unsigned long lastSampleMs = 0;
+
+// Failed downloads: the newest failure seen, so only later ones pop up.
+unsigned long lastFailedCheckMs = 0;
+long newestFailedAt = -1;   // unix time; -1 = not checked yet
+bool downloadAlertPending = false;  // guarded by dataMutex
+char downloadAlertTitle[24];
+char downloadAlertDetail[48];
 
 // "http://host:port/path" or "host:port" -> "http://host:port"
 void baseUrl(const char* in, char* out, size_t size) {
@@ -155,6 +171,9 @@ void fetchSab(const IntegrationConfig& cfg, DownloadsStatus& out) {
   filter["queue"]["noofslots_total"] = true;
   filter["queue"]["timeleft"] = true;
   filter["queue"]["paused"] = true;
+  filter["queue"]["mbleft"] = true;
+  filter["queue"]["diskspace2"] = true;
+  filter["queue"]["slots"][0]["percentage"] = true;
   filter["error"] = true;
   JsonDocument doc;
   int code = httpGetJson(url, doc, nullptr, &filter);
@@ -174,11 +193,108 @@ void fetchSab(const IntegrationConfig& cfg, DownloadsStatus& out) {
   out.queued = q["noofslots_total"] | 0;
   out.secondsLeft = out.queued > 0 ? parseTimeLeft(q["timeleft"] | "") : -1;
   out.paused = q["paused"] | false;
+  out.mbLeft = atof(q["mbleft"] | "0");
+  const char* disk = q["diskspace2"] | "";
+  out.diskFreeGb = disk[0] ? atof(disk) : -1.0f;
+  const char* pct = q["slots"][0]["percentage"] | "";
+  out.jobPercent = (out.queued > 0 && pct[0]) ? constrain(atoi(pct), 0, 100) : -1;
   out.ok = out.hasData = true;
   out.problem[0] = 0;
 }
 
+// Adds one point to the speed history (DOWNLOADS_NO_DATA for a gap).
+void appendSpeed(uint16_t value) {
+  lockData();
+  if (speedHistoryCount == DOWNLOADS_HISTORY) {
+    memmove(speedHistory, speedHistory + 1, sizeof(uint16_t) * (DOWNLOADS_HISTORY - 1));
+    speedHistoryCount--;
+  }
+  speedHistory[speedHistoryCount++] = value;
+  unlockData();
+}
+
+void sampleSpeed(const DownloadsStatus& s) {
+  if (s.ok) {
+    speedSum += s.paused ? 0.0 : s.downBps;
+    speedPolls++;
+  }
+  if (lastSampleMs && millis() - lastSampleMs < DOWNLOADS_SAMPLE_MS) return;
+  lastSampleMs = millis();
+  if (speedPolls == 0) {
+    appendSpeed(DOWNLOADS_NO_DATA);
+  } else {
+    double tenths = speedSum / speedPolls / (1024.0 * 1024.0) * 10.0;
+    appendSpeed((uint16_t)min(tenths + 0.5, 65534.0));
+  }
+  speedSum = 0;
+  speedPolls = 0;
+}
+
+// Looks for downloads that failed since the last check. The first check only
+// notes the newest failure, so old ones don't pop up after a restart.
+void checkFailed(const IntegrationConfig& cfg) {
+  char base[80], url[220];
+  baseUrl(cfg.sabHost, base, sizeof(base));
+  snprintf(url, sizeof(url), "%s/api?mode=history&failed_only=1&limit=5&output=json&apikey=%s", base,
+           urlEncode(cfg.sabKey).c_str());
+  JsonDocument filter;
+  filter["history"]["slots"][0]["name"] = true;
+  filter["history"]["slots"][0]["completed"] = true;
+  JsonDocument doc;
+  if (httpGetJson(url, doc, nullptr, &filter) != HTTP_CODE_OK || doc["history"].isNull()) return;
+
+  JsonArrayConst slots = doc["history"]["slots"];  // newest first
+  long newest = 0;
+  int fresh = 0;
+  const char* name = "";
+  for (JsonObjectConst slot : slots) {
+    long at = slot["completed"] | 0L;
+    if (at > newest) newest = at;
+    if (newestFailedAt >= 0 && at > newestFailedAt) {
+      if (!fresh) name = slot["name"] | "";
+      fresh++;
+    }
+  }
+  if (fresh > 0) {
+    lockData();
+    if (fresh == 1) {
+      strlcpy(downloadAlertTitle, "Download failed", sizeof(downloadAlertTitle));
+      strlcpy(downloadAlertDetail, name, sizeof(downloadAlertDetail));
+    } else {
+      snprintf(downloadAlertTitle, sizeof(downloadAlertTitle), "%d downloads failed", fresh);
+      snprintf(downloadAlertDetail, sizeof(downloadAlertDetail), "Latest: %s", name);
+    }
+    downloadAlertPending = true;
+    unlockData();
+  }
+  newestFailedAt = max(newestFailedAt, newest);
+}
+
 }  // namespace
+
+int downloadsHistorySnapshot(uint16_t* out) {
+  lockData();
+  int count = speedHistoryCount;
+  memcpy(out, speedHistory, sizeof(uint16_t) * count);
+  unlockData();
+  return count;
+}
+
+long downloadsNewestFailedAt() {
+  return newestFailedAt;
+}
+
+bool takeDownloadAlert(char* title, size_t titleSize, char* detail, size_t detailSize) {
+  lockData();
+  bool pending = downloadAlertPending;
+  if (pending) {
+    strlcpy(title, downloadAlertTitle, titleSize);
+    strlcpy(detail, downloadAlertDetail, detailSize);
+    downloadAlertPending = false;
+  }
+  unlockData();
+  return pending;
+}
 
 DiskStatus diskSnapshot() {
   lockData();
@@ -231,9 +347,12 @@ void ensureDownloads() {
   if (!configured) {
     lockData();
     downloads = DownloadsStatus{};
+    speedHistoryCount = 0;
     unlockData();
+    newestFailedAt = -1;
     return;
   }
+  if (force) newestFailedAt = -1;  // the settings may point at another SABnzbd
   if (!force && lastDownloadsMs && millis() - lastDownloadsMs < DOWNLOADS_INTERVAL_SEC * 1000UL) return;
   lastDownloadsMs = millis();
 
@@ -242,5 +361,10 @@ void ensureDownloads() {
   lockData();
   downloads = next;
   unlockData();
+  sampleSpeed(next);
+  if (next.ok && (newestFailedAt < 0 || millis() - lastFailedCheckMs >= DOWNLOADS_FAILED_CHECK_SEC * 1000UL)) {
+    lastFailedCheckMs = millis();
+    checkFailed(cfg);
+  }
   dataDirty = true;
 }

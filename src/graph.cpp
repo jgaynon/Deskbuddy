@@ -1,7 +1,8 @@
 // History graphs: tapping a widget that has one switches it between its normal
 // look and a small graph. Weather graphs show the last 24 hours and the next 12
-// (the forecast part dimmed), Kp the last 48 hours, and Proxmox and the PC the
-// last hour (collected by Deskbuddy, so they fill in after a restart).
+// (the forecast part dimmed), Kp the last 48 hours, and Proxmox, the PC and
+// download speed the last hour (collected by Deskbuddy, so they fill in after a
+// restart).
 #include "app.h"
 
 // =========================================================
@@ -17,6 +18,7 @@ bool widgetHasGraph(HomeWidgetType type) {
     case HOME_WIDGET_PVE_NODE:
     case HOME_WIDGET_PC:
     case HOME_WIDGET_PIHOLE:
+    case HOME_WIDGET_DOWNLOADS:
       return true;
     default:
       return false;
@@ -334,6 +336,55 @@ void drawPiholeGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
+// SABnzbd download speed over the last hour, in MB/s. The scale goes up in
+// round steps (10, 20, 50, 100...) so it doesn't jump with every point.
+void drawDownloadsGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
+  static uint16_t raw[DOWNLOADS_HISTORY];  // drawing only happens on the UI task
+  int count = downloadsHistorySnapshot(raw);
+  DownloadsStatus s = downloadsSnapshot();
+  String value;
+  uint16_t valueColor = COL_TEXT;
+  if (!s.hasData || !s.ok) {
+    value = "--";
+    valueColor = COL_DIM;
+  } else if (s.paused) {
+    value = "Paused";
+    valueColor = COL_YELLOW;
+  } else {
+    double mb = s.downBps / (1024.0 * 1024.0);
+    value = String(mb, mb < 10 ? 1 : 0);
+  }
+  if (unchangedGraph(hashBytes(raw, sizeof(uint16_t) * count, textHash(value + valueColor)), cache, force)) return;
+  if (count < 2) {
+    drawEmptyGraph(x, y, w, h, "DL MB/s", !s.configured ? "Not set up" : "Collecting...");
+    return;
+  }
+
+  // Fixed time axis, newest on the right, so a new history grows in from the right.
+  static float values[DOWNLOADS_HISTORY];
+  int lead = DOWNLOADS_HISTORY - count;
+  float top = 0;
+  for (int i = 0; i < DOWNLOADS_HISTORY; i++) {
+    int k = i - lead;
+    values[i] = k < 0 || raw[k] == DOWNLOADS_NO_DATA ? NAN : raw[k] / 10.0f;
+    if (!isnan(values[i])) top = max(top, values[i]);
+  }
+  float hi = 1;
+  const float steps[3] = {1, 2, 5};
+  for (float decade = 1; hi < top; decade *= 10) {
+    for (float step : steps) {
+      hi = step * decade;
+      if (hi >= top) break;
+    }
+  }
+
+  beginCard(w, h, "DL MB/s", value, valueColor);
+  int px = 10, py = PLOT_TOP, pw = w - 20 - SCALE_W, ph = h - PLOT_TOP - PLOT_BOTTOM_MARGIN;
+  plotLine(sprSmall, px, py, pw, ph, values, DOWNLOADS_HISTORY, 0, hi, COL_ACCENT);
+  drawScale(w, py, ph, 0, hi);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
 }  // namespace
 
 void drawGraphWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force) {
@@ -362,6 +413,9 @@ void drawGraphWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& 
       break;
     case HOME_WIDGET_PIHOLE:
       drawPiholeGraph(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_DOWNLOADS:
+      drawDownloadsGraph(x, y, w, h, cache, force);
       break;
     default:
       break;
