@@ -131,7 +131,7 @@ void beginCard(int w, int h, const String& label, const String& value, uint16_t 
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
   int valueW = measureText(sprSmall, value, TEXT_BODY);
   // The label is left out rather than cut short (the value's unit says what it is).
-  if (measureText(sprSmall, label, TEXT_CAPTION) <= w - 20 - valueW - 6) drawText(sprSmall, label, 10, 9, TEXT_CAPTION);
+  if (measureText(sprSmall, label, TEXT_CAPTION) <= w - 20 - valueW - 6) drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(valueColor, COL_PANEL);
   drawText(sprSmall, value, w - 10, 3, TEXT_BODY);
@@ -157,7 +157,7 @@ void drawEmptyGraph(int x, int y, int w, int h, const String& label, const char*
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, label, 10, 9, TEXT_CAPTION);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
   drawText(sprSmall, message, 10, 32, TEXT_BODY);
   pushSpriteAndDelete(sprSmall, x, y);
 }
@@ -300,10 +300,10 @@ void drawTwoSeriesGraph(int x, int y, int w, int h, uint32_t& cache, bool force,
     textA.replace("%", "");
     textB.replace("%", "");
   }
-  drawText(sprSmall, textA, 10, 9, TEXT_CAPTION);
+  drawText(sprSmall, textA, 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(colorB, COL_PANEL);
-  drawText(sprSmall, textB, w - 10, 9, TEXT_CAPTION);
+  drawText(sprSmall, textB, w - 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextDatum(TL_DATUM);
 
   int px = 10, py = 20, pw = w - 20, ph = h - 20 - PLOT_BOTTOM_MARGIN;

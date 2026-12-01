@@ -234,7 +234,7 @@ void drawStatusCard(int x, int y, int w, const char* label, const String& value,
   makeSpriteCard(sprSmall, w, PAGE_WIDGET_H);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
   int unitW = unit.length() ? measureText(sprSmall, unit, TEXT_BODY) + 4 : 0;
   int valueW = drawBigValue(sprSmall, value, 10, CARD_VALUE_Y, w - 20 - unitW, valueColor);
   if (unit.length()) {
@@ -250,7 +250,7 @@ void drawNetworkCard(int x, int y, int w) {
   makeSpriteCard(sprSmall, w, PAGE_WIDGET_H);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "WiFi radio", 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, "WiFi radio", 10, CARD_TITLE_Y, TEXT_CAPTION);
   drawBigValue(sprSmall, wifiEnabled ? "On" : "Off", 10, CARD_VALUE_Y, 50, wifiEnabled ? COL_TEXT : COL_DIM);
   const int sw = 40, sh = 22, sx = w - 10 - sw, sy = CARD_VALUE_Y;
   sprSmall.fillRoundRect(sx, sy, sw, sh, sh / 2, wifiEnabled ? COL_ACCENT : tint(COL_STROKE, COL_PANEL, 200));

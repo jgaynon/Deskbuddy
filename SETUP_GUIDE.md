@@ -354,7 +354,7 @@ If you run [Scrutiny](https://github.com/AnalogJ/scrutiny), enter the address of
 
 ### Downloads (SABnzbd)
 
-Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen (the card is titled **SABnzbd**). It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Deskbuddy checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
+Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Deskbuddy checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
 
 Every 2 minutes Deskbuddy also checks SABnzbd's history, and a pop-up shows when a download fails. Failures from before Deskbuddy started don't pop up.
 

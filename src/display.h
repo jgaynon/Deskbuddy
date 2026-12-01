@@ -4,14 +4,16 @@
 // Card layout shared by the widgets: where the label, the big value and the
 // bottom line go, and the bottom line and bar of cards that end with a bar.
 constexpr int CARD_RADIUS = 10;
-constexpr int CARD_TITLE_Y = 7;       // font 2 label
-constexpr int CARD_VALUE_Y = 25;      // font 4 value
-constexpr int CARD_VALUE_Y_ALONE = 33; // font 4 value on a card with no bottom line
+constexpr int CARD_TITLE_Y = 9;       // every card's title: TEXT_CAPTION, dim, baseline 16
+constexpr int CARD_VALUE_Y = 23;      // TEXT_VALUE value
+constexpr int CARD_VALUE_Y_ALONE = 31; // TEXT_VALUE value on a card with no bottom line
 constexpr int CARD_DETAIL_Y = 48;     // font 2 bottom line (font 1 is drawn 4 px lower)
 constexpr int CARD_DETAIL_BAR_Y = 45; // bottom line above a bar (caption size, drawn 4 px lower)
 constexpr int CARD_UNIT_DY = 6;       // a TEXT_BODY unit after a TEXT_VALUE value, on its baseline
 constexpr int CARD_BAR_Y = 62;        // the bar at the bottom
 constexpr int CARD_BAR_H = 4;
+constexpr int CARD_ROW_Y = 20;        // two-row cards (Proxmox node, PC, AI usage): first row
+constexpr int CARD_ROW_STEP = 23;     // ...and the second, each a TEXT_BODY line with a bar 17 px below
 
 extern TFT_eSPI* gfx;               // the screen, or a screenshot strip
 extern TFT_eSprite* captureStrip;   // set while a screenshot is taken

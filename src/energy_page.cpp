@@ -64,7 +64,7 @@ int cheapestWindow(const AgileStatus& s, int from, float& average) {
 void drawMessageCard(TFT_eSprite& spr, int w, int h, const char* label, const String& big, const String& detail) {
   spr.setTextDatum(TL_DATUM);
   spr.setTextColor(COL_DIM, COL_PANEL);
-  drawText(spr, label, 10, 8, TEXT_BODY);
+  drawText(spr, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
   drawBigValue(spr, big, 10, 28, w - 20, COL_TEXT);
   spr.setTextColor(COL_ACCENT, COL_PANEL);
   drawText(spr, fitText(spr, detail, TEXT_CAPTION, w - 20), 10, h - 16, TEXT_CAPTION);
@@ -86,7 +86,7 @@ void drawNowCard(bool capture) {
     const AgileSlot& cur = data.slots[idx];
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    drawText(sprSmall, "Now, until " + timeOfDay(cur.start + 1800), 10, 6, TEXT_CAPTION);
+    drawText(sprSmall, "Now, until " + timeOfDay(cur.start + 1800), 10, CARD_TITLE_Y, TEXT_CAPTION);
     sprSmall.setTextColor(agilePriceColor(cur.price), COL_PANEL);
     String big = agilePriceText(cur.price);
     if (measureText(sprSmall, big, TEXT_DISPLAY) <= 140) drawText(sprSmall, big, 8, 18, TEXT_DISPLAY);
@@ -94,7 +94,7 @@ void drawNowCard(bool capture) {
 
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    drawText(sprSmall, "Next", w - 10, 6, TEXT_CAPTION);
+    drawText(sprSmall, "Next", w - 10, CARD_TITLE_Y, TEXT_CAPTION);
     if (idx + 1 < data.count && data.slots[idx + 1].start == cur.start + 1800) {
       float next = data.slots[idx + 1].price;
       sprSmall.setTextColor(agilePriceColor(next), COL_PANEL);
@@ -126,7 +126,7 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   if (!data.configured || !data.hasData || idx < 0) {
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_DIM, COL_PANEL);
-    drawText(spr, "Prices", 10, Y(8), TEXT_BODY);
+    drawText(spr, "Prices", 10, Y(CARD_TITLE_Y), TEXT_CAPTION);
     drawText(spr, data.configured ? "Waiting for prices" : "Octopus Agile is off", 10, Y(40), TEXT_BODY);
     return;
   }
@@ -136,21 +136,21 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   int cheap = cheapestWindow(data, idx, average);
   spr.setTextDatum(TL_DATUM);
   spr.setTextColor(COL_DIM, COL_PANEL);
-  drawText(spr, "Cheapest 2 hours", 10, Y(6), TEXT_CAPTION);
+  drawText(spr, "Cheapest 2 hours", 10, Y(CARD_TITLE_Y), TEXT_CAPTION);
   spr.setTextDatum(TR_DATUM);
-  drawText(spr, "Average", w - 10, Y(6), TEXT_CAPTION);
+  drawText(spr, "Average", w - 10, Y(CARD_TITLE_Y), TEXT_CAPTION);
   if (cheap >= 0) {
     String window = timeOfDay(data.slots[cheap].start) + " - " + timeOfDay(data.slots[cheap].start + CHEAP_SLOTS * 1800);
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_TEXT, COL_PANEL);
-    drawText(spr, window, 10, Y(17), TEXT_BODY);
+    drawText(spr, window, 10, Y(19), TEXT_BODY);
     spr.setTextDatum(TR_DATUM);
     spr.setTextColor(agilePriceColor(average), COL_PANEL);
-    drawText(spr, agilePriceText(average), w - 10, Y(17), TEXT_BODY);
+    drawText(spr, agilePriceText(average), w - 10, Y(19), TEXT_BODY);
   } else {
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_DIM, COL_PANEL);
-    drawText(spr, "Not enough prices yet", 10, Y(17), TEXT_BODY);
+    drawText(spr, "Not enough prices yet", 10, Y(19), TEXT_BODY);
   }
 
   // Bars from now to the last published price.

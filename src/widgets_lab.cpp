@@ -40,7 +40,7 @@ void drawNoticeCard(int x, int y, int w, int h, const char* label, const String&
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
   drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, w - 20, bigColor);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, COL_ACCENT);
   pushSpriteAndDelete(sprSmall, x, y);
@@ -126,7 +126,7 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Printer", 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, "Printer", 10, CARD_TITLE_Y, TEXT_CAPTION);
 
   if (!wide) {
     drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, w - 20, bigColor);
@@ -144,7 +144,7 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
     // percentage, the layer as a column on the right, and a progress bar.
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    drawText(sprSmall, "N " + nozzle + "  B " + bed, w - 10, 13, TEXT_CAPTION);
+    drawText(sprSmall, "N " + nozzle + "  B " + bed, w - 10, CARD_TITLE_Y, TEXT_CAPTION);
     int layersW = 0;
     if (layers.length()) {
       layersW = max(measureText(sprSmall, layers, TEXT_BODY), measureText(sprSmall, "Layer", TEXT_CAPTION));
@@ -218,15 +218,15 @@ void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) 
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, fitText(sprSmall, s.node, TEXT_CAPTION, w - 60), 10, 5, TEXT_CAPTION);
+  drawText(sprSmall, fitText(sprSmall, s.node, TEXT_CAPTION, w - 60), 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(s.ok && !s.zfsProblem ? COL_DIM : COL_RED, COL_PANEL);
-  drawText(sprSmall, corner, w - 10, 5, TEXT_CAPTION);
+  drawText(sprSmall, corner, w - 10, CARD_TITLE_Y, TEXT_CAPTION);
 
   const char* names[2] = {"CPU", "RAM"};
   float values[2] = {cpuPct, memPct};
   for (int i = 0; i < 2; i++) {
-    int rowY = 16 + i * 25;
+    int rowY = CARD_ROW_Y + i * CARD_ROW_STEP;
     uint16_t color = s.ok ? usageBarColor(values[i]) : COL_DIM;
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(s.ok ? COL_TEXT : COL_DIM, COL_PANEL);
@@ -254,7 +254,7 @@ void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Guests", 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, "Guests", 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextColor(s.ok ? COL_TEXT : COL_DIM, COL_PANEL);
   drawText(sprSmall, value, 10, CARD_VALUE_Y, TEXT_VALUE);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, detailColor);
@@ -276,7 +276,7 @@ void drawPveStorageWidget(int x, int y, int w, int h, uint32_t& cache, bool forc
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, fitText(sprSmall, label, TEXT_BODY, w - 20), 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, fitText(sprSmall, label, TEXT_CAPTION, w - 20), 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextColor(color, COL_PANEL);
   drawText(sprSmall, value, 10, CARD_VALUE_Y, TEXT_VALUE);
   if (pct >= 0) drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_BAR_Y, w - 20, COL_ACCENT, TEXT_CAPTION);
@@ -301,7 +301,7 @@ void drawPveStorageListWidget(int x, int y, int w, int h, uint32_t& cache, bool 
   if (rows == 0) {
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    drawText(sprSmall, "Storage", 10, CARD_TITLE_Y, TEXT_BODY);
+    drawText(sprSmall, "Storage", 10, CARD_TITLE_Y, TEXT_CAPTION);
     drawText(sprSmall, "No storage", 10, 30, TEXT_BODY);
     pushSpriteAndDelete(sprSmall, x, y);
     return;
@@ -362,12 +362,12 @@ void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   int ramW = ram.length() ? measureText(sprSmall, ram, TEXT_CAPTION) + 4 : 0;
   int nameW = measureText(sprSmall, p.name, TEXT_CAPTION);
   int edge = nameW + ramW <= w - 20 ? 10 : 8;
-  drawText(sprSmall, fitText(sprSmall, p.name, TEXT_CAPTION, w - 2 * edge - ramW), edge, 5, TEXT_CAPTION);
+  drawText(sprSmall, fitText(sprSmall, p.name, TEXT_CAPTION, w - 2 * edge - ramW), edge, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
-  drawText(sprSmall, ram, w - edge, 5, TEXT_CAPTION);
+  drawText(sprSmall, ram, w - edge, CARD_TITLE_Y, TEXT_CAPTION);
 
   for (int i = 0; i < 2; i++) {
-    int rowY = 16 + i * 25;
+    int rowY = CARD_ROW_Y + i * CARD_ROW_STEP;
     float load = loads[i];
     uint16_t color = isnan(load) ? COL_DIM : usageBarColor(load);
     sprSmall.setTextDatum(TL_DATUM);
@@ -428,8 +428,8 @@ void drawPiholeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Pi-hole", 10, CARD_TITLE_Y, TEXT_BODY);
-  sprSmall.fillCircle(w - 15, CARD_TITLE_Y + 8, 4, dot);
+  drawText(sprSmall, "Pi-hole", 10, CARD_TITLE_Y, TEXT_CAPTION);
+  sprSmall.fillCircle(w - 13, CARD_TITLE_Y + 3, 3, dot);  // centred on the title
   drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, w - 20, bigColor);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, !s.ok ? COL_RED : COL_ACCENT);
   pushSpriteAndDelete(sprSmall, x, y);
@@ -460,7 +460,7 @@ void drawDisksWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Disks", 10, CARD_TITLE_Y, TEXT_BODY);
+  drawText(sprSmall, "Disks", 10, CARD_TITLE_Y, TEXT_CAPTION);
   drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, w - 20, bigColor);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, detailColor);
   pushSpriteAndDelete(sprSmall, x, y);
@@ -498,7 +498,7 @@ void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
     String big = !s.configured ? "Not set up" : (s.problem[0] ? "Offline" : "Connecting");
     String detail = !s.configured ? "See web page" : String(s.problem);
     if (!unchanged(String("dlnotice|") + big + "|" + detail, cache, force)) {
-      drawNoticeCard(x, y, w, h, "SABnzbd", big, detail, COL_DIM);
+      drawNoticeCard(x, y, w, h, "Downloads", big, detail, COL_DIM);
     }
     return;
   }
@@ -563,11 +563,11 @@ void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "SABnzbd", 10, CARD_TITLE_Y, TEXT_BODY);  // "Downloads" leaves no room for the count
+  drawText(sprSmall, "Downloads", 10, CARD_TITLE_Y, TEXT_CAPTION);
   if (count.length()) {  // jobs in the queue
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-    drawText(sprSmall, count, w - 10, CARD_TITLE_Y, TEXT_BODY);
+    drawText(sprSmall, count, w - 10, CARD_TITLE_Y, TEXT_CAPTION);
     sprSmall.setTextDatum(TL_DATUM);
   }
   int numberW = drawBigValue(sprSmall, number, 10, CARD_VALUE_Y, w - 20 - (unit.length() ? 34 : 0), s.ok ? color : COL_DIM);
