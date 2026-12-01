@@ -7,14 +7,16 @@ void drawFocusMenuOverlay(bool force) {
   if (!force && textHash(combined) == cacheTimerMenu) return;
   cacheTimerMenu = textHash(combined);
 
-  tft.fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
-  tft.fillRoundRect(TIMER_MENU_X, TIMER_MENU_Y, TIMER_MENU_W, TIMER_MENU_H, 12, COL_PANEL_ALT);
-  tft.drawRoundRect(TIMER_MENU_X, TIMER_MENU_Y, TIMER_MENU_W, TIMER_MENU_H, 12, COL_ACCENT);
+  // The button positions must match handleFocusMenuTouch.
+  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  gfx->fillRoundRect(TIMER_MENU_X, TIMER_MENU_Y, TIMER_MENU_W, TIMER_MENU_H, 14, COL_PANEL);
+  gfx->drawRoundRect(TIMER_MENU_X, TIMER_MENU_Y, TIMER_MENU_W, TIMER_MENU_H, 14, COL_STROKE);
 
-  tft.setTextColor(COL_TEXT, COL_PANEL_ALT);
-  tft.drawString("Start timer", TIMER_MENU_X + 14, TIMER_MENU_Y + 12, 2);
-  tft.setTextColor(COL_DIM, COL_PANEL_ALT);
-  tft.drawString("Choose a session length", TIMER_MENU_X + 14, TIMER_MENU_Y + 34, 1);
+  gfx->setTextDatum(TL_DATUM);
+  gfx->setTextColor(COL_TEXT, COL_PANEL);
+  gfx->drawString("Start a timer", TIMER_MENU_X + 14, TIMER_MENU_Y + 12, 2);
+  gfx->setTextColor(COL_DIM, COL_PANEL);
+  gfx->drawString("How long?", TIMER_MENU_X + 14, TIMER_MENU_Y + 30, 2);
 
   const int btnW = 74;
   const int btnH = 28;
@@ -31,11 +33,11 @@ void drawFocusMenuOverlay(bool force) {
     labels[i] = String(timerPresetMin[i]) + " min";
   }
 
+  const uint16_t btnFill = tint(COL_ACCENT, COL_PANEL, 48);
   for (int i = 0; i < 6; i++) {
-    tft.fillRoundRect(xs[i], ys[i], btnW, btnH, 8, COL_PANEL);
-    tft.drawRoundRect(xs[i], ys[i], btnW, btnH, 8, COL_STROKE);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawCentreString(labels[i].c_str(), xs[i] + btnW / 2, ys[i] + 7, 2);
+    gfx->fillRoundRect(xs[i], ys[i], btnW, btnH, btnH / 2, btnFill);
+    gfx->setTextColor(COL_TEXT, btnFill);
+    gfx->drawCentreString(labels[i].c_str(), xs[i] + btnW / 2, ys[i] + 6, 2);
   }
 
   const int actionY = TIMER_MENU_Y + 160;
@@ -45,20 +47,22 @@ void drawFocusMenuOverlay(bool force) {
   uint16_t actionColor = focusTimerRunning ? COL_RED : COL_ACCENT;
 
   if (actionLabel) {
-    tft.fillRoundRect(actionX, actionY - 4, actionW, 26, 8, COL_PANEL);
-    tft.drawRoundRect(actionX, actionY - 4, actionW, 26, 8, actionColor);
-    tft.setTextColor(actionColor, COL_PANEL);
-    tft.drawCentreString(actionLabel, actionX + actionW / 2, actionY + 4, 2);
+    uint16_t fill = tint(actionColor, COL_PANEL, 72);
+    gfx->fillRoundRect(actionX, actionY - 4, actionW, 26, 13, fill);
+    gfx->setTextColor(actionColor, fill);
+    gfx->drawCentreString(actionLabel, actionX + actionW / 2, actionY + 1, 2);
   } else {
-    tft.setTextColor(COL_DIM, COL_PANEL_ALT);
-    tft.drawCentreString("Tap outside to close", TIMER_MENU_X + TIMER_MENU_W / 2, TIMER_MENU_Y + TIMER_MENU_H - 13, 1);
+    gfx->setTextColor(COL_DIM, COL_PANEL);
+    gfx->drawCentreString("Tap outside to close", TIMER_MENU_X + TIMER_MENU_W / 2, TIMER_MENU_Y + TIMER_MENU_H - 24, 2);
   }
 }
 
 void drawAlertOverlay(bool force) {
   if (!alertDialogOpen) return;
 
-  String countdown = alertCountdownText();
+  unsigned long elapsedMs = millis() - alertDialogStartedMs;
+  unsigned long leftMs = elapsedMs >= ALERT_DIALOG_MS ? 0 : ALERT_DIALOG_MS - elapsedMs;
+  String countdown = String((leftMs + 999UL) / 1000UL) + "s";
   bool flashOn = flashModeEnabled && ((millis() / 300UL) % 2UL == 0);
   setBacklight(flashModeEnabled ? (flashOn ? FLASH_BL_HIGH : FLASH_BL_LOW) : BL_FULL);
   String combined = String(alertTitle) + "|" + alertDetail + "|" + String(COL_PANEL_ALT) + "|" +
@@ -69,28 +73,34 @@ void drawAlertOverlay(bool force) {
     cacheAlertFlash = textHash(flashKey);
     cacheAlertCountdown = 0;
 
+    // A panel with an accent tab on top, the title (large when it fits), the
+    // detail, and under a divider the hint and the seconds until it closes.
     uint16_t backdrop = flashOn ? COL_ACCENT : COL_BG;
-    uint16_t panelBorder = flashOn ? TFT_WHITE : COL_ACCENT;
-    tft.fillRect(0, 0, SCREEN_W, SCREEN_H, backdrop);
-    tft.fillRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 12, COL_PANEL_ALT);
-    tft.drawRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 12, panelBorder);
+    gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, backdrop);
+    gfx->fillRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 14, COL_PANEL);
+    gfx->drawRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 14, flashOn ? TFT_WHITE : COL_STROKE);
+    gfx->fillRoundRect(ALERT_X + ALERT_W / 2 - 16, ALERT_Y + 8, 32, 4, 2, COL_ACCENT);
 
-    String detail = alertDetail;
-    while (detail.length() > 1 && tft.textWidth(detail, 2) > ALERT_W - 20) detail.remove(detail.length() - 1);
-
-    tft.setTextColor(COL_TEXT, COL_PANEL_ALT);
-    tft.drawCentreString(alertTitle, ALERT_X + ALERT_W / 2, ALERT_Y + 14, 2);
-    tft.setTextColor(COL_ACCENT, COL_PANEL_ALT);
-    tft.drawCentreString(detail, ALERT_X + ALERT_W / 2, ALERT_Y + 42, 2);
-    tft.setTextColor(COL_DIM, COL_PANEL_ALT);
-    tft.drawCentreString("Tap anywhere to acknowledge", ALERT_X + ALERT_W / 2, ALERT_Y + 68, 1);
+    const int cx = ALERT_X + ALERT_W / 2;
+    gfx->setTextDatum(TC_DATUM);
+    gfx->setTextColor(COL_TEXT, COL_PANEL);
+    if (gfx->textWidth(alertTitle, 4) <= ALERT_W - 24) gfx->drawString(alertTitle, cx, ALERT_Y + 20, 4);
+    else gfx->drawString(fitText(*gfx, alertTitle, 2, ALERT_W - 24), cx, ALERT_Y + 25, 2);
+    gfx->setTextColor(COL_ACCENT, COL_PANEL);
+    gfx->drawString(fitText(*gfx, alertDetail, 2, ALERT_W - 24), cx, ALERT_Y + 50, 2);
+    gfx->drawFastHLine(ALERT_X + 14, ALERT_Y + 76, ALERT_W - 28, COL_STROKE);
+    gfx->setTextDatum(TL_DATUM);
+    gfx->setTextColor(COL_DIM, COL_PANEL);
+    gfx->drawString("Tap to dismiss", ALERT_X + 14, ALERT_Y + 84, 2);
   }
 
   if (force || textHash(countdown) != cacheAlertCountdown) {
     cacheAlertCountdown = textHash(countdown);
-    tft.fillRect(ALERT_X + 28, ALERT_Y + 82, ALERT_W - 56, 12, COL_PANEL_ALT);
-    tft.setTextColor(COL_DIM, COL_PANEL_ALT);
-    tft.drawCentreString(countdown.c_str(), ALERT_X + ALERT_W / 2, ALERT_Y + 82, 1);
+    gfx->fillRect(ALERT_X + ALERT_W - 56, ALERT_Y + 82, 42, 18, COL_PANEL);
+    gfx->setTextDatum(TR_DATUM);
+    gfx->setTextColor(COL_DIM, COL_PANEL);
+    gfx->drawString(countdown, ALERT_X + ALERT_W - 14, ALERT_Y + 84, 2);
+    gfx->setTextDatum(TL_DATUM);
   }
 }
 
@@ -109,13 +119,13 @@ int activeScreenCount() {
 void drawScreenDots() {
   int count = activeScreenCount();
   if (count < 2) return;
-  const int spacing = 12;
+  const int spacing = 14;
   int x = SCREEN_W / 2 - (count - 1) * spacing / 2;
   const int y = PAGE_ROW3_Y + HOME_WIDGET_H + 4;
   for (int i = 0; i < SCREEN_COUNT; i++) {
     if (i != 0 && !screenHasWidgets(i)) continue;
-    if (i == currentScreen) tft.fillCircle(x, y, 2, COL_ACCENT);
-    else tft.drawCircle(x, y, 2, COL_DIM);
+    if (i == currentScreen) gfx->fillRoundRect(x - 5, y - 2, 11, 5, 2, COL_ACCENT);
+    else gfx->fillCircle(x, y, 2, COL_STROKE);
     x += spacing;
   }
 }
@@ -149,7 +159,7 @@ void drawHomePageFull() {
   if (currentScreen < 0 || currentScreen >= SCREEN_COUNT || (currentScreen != 0 && !screenHasWidgets(currentScreen))) {
     currentScreen = 0;
   }
-  tft.fillScreen(COL_BG);
+  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
   drawTopBar(screenTitle(currentScreen));
   drawNavBar();
   drawScreenDots();
@@ -180,11 +190,11 @@ void updateHomeDynamic() {
 }
 
 void drawNotesPageFull() {
-  tft.fillScreen(COL_BG);
+  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
   drawTopBar("Notes");
   drawNavBar();
 
-  drawCard(8, 42, 224, 226, true);
+  drawCard(8, 42, 224, 226);
 
   pageDirty = false;
   lastDrawnPage = PAGE_NOTES;
@@ -193,7 +203,7 @@ void drawNotesPageFull() {
 
 void updateNotesDynamic() {
   if (textHash(notesText) != lastNotesText || notesDirty) {
-    tft.fillRect(18, 54, 204, 196, COL_PANEL);
+    gfx->fillRect(18, 54, 204, 196, COL_PANEL);
     drawWrappedTextLimited(18, 54, 198, notesText, 2, COL_TEXT, COL_PANEL, 12);
     lastNotesText = textHash(notesText);
     notesDirty = false;
@@ -201,15 +211,9 @@ void updateNotesDynamic() {
 }
 
 void drawStatusPageFull() {
-  tft.fillScreen(COL_BG);
+  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
   drawTopBar("Status");
   drawNavBar();
-
-  drawCard(8, PAGE_ROW1_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(124, PAGE_ROW1_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(8, PAGE_ROW2_Y, 224, PAGE_WIDGET_H, true);
-  drawCard(8, PAGE_ROW3_Y, 108, PAGE_WIDGET_H, true);
-  drawCard(124, PAGE_ROW3_Y, 108, PAGE_WIDGET_H, true);
 
   pageDirty = false;
   lastDrawnPage = PAGE_STATUS;
@@ -221,64 +225,98 @@ void drawStatusPageFull() {
   lastNetworkToggleText = 0;
 }
 
+namespace {
+
+// One Status card, drawn like a widget: a label, a big value with an optional
+// unit after it, and a bottom line.
+void drawStatusCard(int x, int y, int w, const char* label, const String& value, const String& unit,
+                    uint16_t valueColor, const String& detail, uint16_t detailColor) {
+  makeSpriteCard(sprSmall, w, PAGE_WIDGET_H);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString(label, 10, CARD_TITLE_Y, 2);
+  int unitW = unit.length() ? sprSmall.textWidth(unit, 2) + 4 : 0;
+  int valueW = drawBigValue(sprSmall, value, 10, CARD_VALUE_Y, w - 20 - unitW, valueColor);
+  if (unit.length()) {
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    sprSmall.drawString(unit, 10 + valueW + 4, CARD_VALUE_Y + 8, 2);
+  }
+  drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, detailColor);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+// The WiFi radio card: On/Off and a switch (the whole card toggles it).
+void drawNetworkCard(int x, int y, int w) {
+  makeSpriteCard(sprSmall, w, PAGE_WIDGET_H);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  sprSmall.drawString("WiFi radio", 10, CARD_TITLE_Y, 2);
+  drawBigValue(sprSmall, wifiEnabled ? "On" : "Off", 10, CARD_VALUE_Y, 50, wifiEnabled ? COL_TEXT : COL_DIM);
+  const int sw = 40, sh = 22, sx = w - 10 - sw, sy = CARD_VALUE_Y;
+  sprSmall.fillRoundRect(sx, sy, sw, sh, sh / 2, wifiEnabled ? COL_ACCENT : tint(COL_STROKE, COL_PANEL, 200));
+  sprSmall.fillCircle(wifiEnabled ? sx + sw - sh / 2 : sx + sh / 2, sy + sh / 2, sh / 2 - 3,
+                      wifiEnabled ? TFT_WHITE : COL_DIM);
+  drawCardDetail(sprSmall, "Tap to switch", 10, CARD_DETAIL_Y, w - 20, COL_DIM);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+const char* signalQuality(int rssi, uint16_t& color) {
+  if (rssi >= -55) { color = COL_GREEN; return "Excellent"; }
+  if (rssi >= -67) { color = COL_ACCENT; return "Good"; }
+  if (rssi >= -75) { color = COL_YELLOW; return "Fair"; }
+  color = COL_RED;
+  return "Weak";
+}
+
+}  // namespace
+
 void updateStatusDynamic() {
-  String w = wifiStatusText();
+  bool online = wifiEnabled && WiFi.status() == WL_CONNECTED;
+
+  String ssid = online ? WiFi.SSID() : String(wifiEnabled ? "Not connected" : "Radio off");
+  String w = wifiStatusText() + "|" + ssid;
   if (textHash(w) != lastWifiText) {
-    tft.fillRect(18, PAGE_ROW1_Y + 24, 88, 30, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("WiFi", 18, PAGE_ROW1_Y + 8, 2);
-    tft.setTextColor(statusColor(), COL_PANEL);
-    tft.drawString(w, 18, PAGE_ROW1_Y + 32, 2);
-    lastWifiText = textHash(w);
+    drawStatusCard(8, PAGE_ROW1_Y, 108, "WiFi", wifiStatusText(), "", statusColor(), ssid, COL_DIM);
+    if (!spriteAllocFailed) lastWifiText = textHash(w);  // else try again next time
+    spriteAllocFailed = false;
   }
 
-  String s = signalText();
-  if (textHash(s) != lastSignalText) {
-    tft.fillRect(134, PAGE_ROW1_Y + 30, 88, 24, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("Signal", 134, PAGE_ROW1_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(s, 134, PAGE_ROW1_Y + 30, 4);
-    lastSignalText = textHash(s);
+  int rssi = online ? WiFi.RSSI() : 0;
+  if (textHash(String(rssi)) != lastSignalText) {
+    uint16_t color = COL_DIM;
+    String quality = online ? String(signalQuality(rssi, color)) : String("No signal");
+    drawStatusCard(124, PAGE_ROW1_Y, 108, "Signal", online ? String(rssi) : String("--"), "dBm",
+                   online ? COL_TEXT : COL_DIM, quality, color);
+    if (!spriteAllocFailed) lastSignalText = textHash(String(rssi));  // else try again next time
+    spriteAllocFailed = false;
   }
 
   String ip = ipText();
   if (textHash(ip) != lastIpText) {
-    tft.fillRect(18, PAGE_ROW2_Y + 30, 200, 18, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("IP address", 18, PAGE_ROW2_Y + 8, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(ip, 18, PAGE_ROW2_Y + 30, 2);
-    lastIpText = textHash(ip);
+    if (online) {
+      drawStatusCard(8, PAGE_ROW2_Y, 224, "IP address", ip, "", COL_TEXT, String(DEVICE_HOSTNAME) + ".local",
+                     COL_ACCENT);
+    } else {
+      drawStatusCard(8, PAGE_ROW2_Y, 224, "IP address", "--", "", COL_DIM,
+                     wifiEnabled ? "Tap here for WiFi setup" : "WiFi is off", wifiEnabled ? COL_ACCENT : COL_DIM);
+    }
+    if (!spriteAllocFailed) lastIpText = textHash(ip);  // else try again next time
+    spriteAllocFailed = false;
   }
 
   String up = uptimeText();
   String upCombined = up + "|" + lastSyncText();
   if (textHash(upCombined) != lastUptimeText) {
-    tft.fillRect(18, PAGE_ROW3_Y + 26, 88, 26, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("Uptime", 18, PAGE_ROW3_Y + 10, 2);
-    tft.setTextColor(COL_TEXT, COL_PANEL);
-    tft.drawString(up, 18, PAGE_ROW3_Y + 26, 2);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString(lastSyncText(), 18, PAGE_ROW3_Y + 42, 1);
-    lastUptimeText = textHash(upCombined);
+    drawStatusCard(8, PAGE_ROW3_Y, 108, "Uptime", up, "", COL_TEXT, lastSyncText(), COL_DIM);
+    if (!spriteAllocFailed) lastUptimeText = textHash(upCombined);  // else try again next time
+    spriteAllocFailed = false;
   }
 
-  String networkLabel = wifiEnabled ? "Enabled" : "Disabled";
+  String networkLabel = wifiEnabled ? "on" : "off";
   if (textHash(networkLabel) != lastNetworkToggleText) {
-    uint16_t btnBg = wifiEnabled ? COL_ACCENT : COL_PANEL_ALT;
-    uint16_t btnFg = wifiEnabled ? TFT_BLACK : COL_TEXT;
-    uint16_t btnStroke = wifiEnabled ? COL_ACCENT : COL_STROKE;
-
-    tft.fillRect(132, PAGE_ROW3_Y + 8, 92, 42, COL_PANEL);
-    tft.setTextColor(COL_DIM, COL_PANEL);
-    tft.drawString("Network", 134, PAGE_ROW3_Y + 10, 2);
-    tft.fillRoundRect(134, PAGE_ROW3_Y + 30, 88, 22, 8, btnBg);
-    tft.drawRoundRect(134, PAGE_ROW3_Y + 30, 88, 22, 8, btnStroke);
-    tft.setTextColor(btnFg, btnBg);
-    tft.drawCentreString(networkLabel.c_str(), 178, PAGE_ROW3_Y + 32, 2);
-    lastNetworkToggleText = textHash(networkLabel);
+    drawNetworkCard(124, PAGE_ROW3_Y, 108);
+    if (!spriteAllocFailed) lastNetworkToggleText = textHash(networkLabel);  // else try again next time
+    spriteAllocFailed = false;
   }
 }
 

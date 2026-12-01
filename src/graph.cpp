@@ -126,7 +126,7 @@ String scaleText(float v) {
 
 // The card, with a label top left and the current value top right.
 void beginCard(int w, int h, const String& label, const String& value, uint16_t valueColor) {
-  makeSpriteCard(sprSmall, w, h, true);
+  makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
   sprSmall.drawString(label, 10, 7, 1);
@@ -152,7 +152,7 @@ void drawNowMarker(int x, int y, int w, int h, int index, int count) {
 }
 
 void drawEmptyGraph(int x, int y, int w, int h, const String& label, const char* message) {
-  makeSpriteCard(sprSmall, w, h, true);
+  makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
   sprSmall.drawString(label, 10, 7, 1);
@@ -288,7 +288,7 @@ void drawTwoSeriesGraph(int x, int y, int w, int h, uint32_t& cache, bool force,
 
   uint16_t colorA = dim ? COL_DIM : COL_ACCENT;
   uint16_t colorB = dim ? COL_DIM : COL_TEXT;
-  makeSpriteCard(sprSmall, w, h, true);
+  makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(colorA, COL_PANEL);
   sprSmall.drawString(String(nameA) + " " + (lastA >= 0 ? String(lastA) + "%" : String("--")), 10, 7, 1);

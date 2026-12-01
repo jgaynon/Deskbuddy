@@ -74,7 +74,7 @@ void drawMessageCard(TFT_eSprite& spr, int w, int h, const char* label, const St
 
 // Top card: the price now (big), until when, and the next price.
 void drawNowCard(bool capture) {
-  makeSpriteCard(sprSmall, CARD_W, NOW_H, true);
+  makeSpriteCard(sprSmall, CARD_W, NOW_H);
   const int w = CARD_W;
   time_t now = time(nullptr);
   int idx = agileSlotAt(data, now);
@@ -120,7 +120,7 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   const int w = CARD_W;
   spr.fillSprite(COL_BG);
   spr.fillRoundRect(0, -offsetY, w, CHART_H, 10, COL_PANEL);
-  spr.drawRoundRect(0, -offsetY, w, CHART_H, 10, COL_ACCENT);
+  spr.drawRoundRect(0, -offsetY, w, CHART_H, CARD_RADIUS, COL_STROKE);
   auto Y = [offsetY](int y) { return y - offsetY; };
 
   time_t now = time(nullptr);
@@ -218,7 +218,7 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
 // Bottom strip: the grid's carbon intensity now, and the greenest two hours
 // coming up.
 void drawCarbonCard() {
-  makeSpriteCard(sprSmall, CARD_W, CARBON_H, true);
+  makeSpriteCard(sprSmall, CARD_W, CARBON_H);
   const int w = CARD_W;
   time_t now = time(nullptr);
   int idx = carbonSlotAt(carbonData, now);
@@ -277,7 +277,7 @@ uint32_t dataHash(int idx) {
 }  // namespace
 
 void drawEnergyPageFull() {
-  tft.fillScreen(COL_BG);
+  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
   drawTopBar("Energy");
   drawNavBar();
   pageDirty = false;

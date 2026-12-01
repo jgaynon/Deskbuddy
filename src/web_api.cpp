@@ -448,6 +448,106 @@ void sendSpriteAsBmp(TFT_eSprite& spr) {
 }
 }  // namespace
 
+// GET /api/screen: the whole screen as a BMP. The display can't be read back,
+// so the page is drawn again, a strip at a time, into a small sprite.
+// Optional: page=home|notes|status|energy, screen=1..N, overlay=timer|alert.
+void handleScreenshot() {
+  const int STRIP_H = 32;
+  Page savedPage = currentPage;
+  int savedScreen = currentScreen;
+  bool savedMenu = focusMenuOpen, savedAlert = alertDialogOpen;
+  char savedTitle[sizeof(alertTitle)], savedDetail[sizeof(alertDetail)];
+  strlcpy(savedTitle, alertTitle, sizeof(savedTitle));
+  strlcpy(savedDetail, alertDetail, sizeof(savedDetail));
+
+  String page = server.arg("page");
+  if (page == "home") currentPage = PAGE_HOME;
+  else if (page == "notes") currentPage = PAGE_NOTES;
+  else if (page == "status") currentPage = PAGE_STATUS;
+  else if (page == "energy") currentPage = PAGE_ENERGY;
+  if (server.hasArg("screen")) {
+    currentPage = PAGE_HOME;
+    currentScreen = constrain((int)server.arg("screen").toInt() - 1, 0, SCREEN_COUNT - 1);
+  }
+  String overlay = server.arg("overlay");
+  if (overlay == "timer") {
+    currentPage = PAGE_HOME;
+    focusMenuOpen = true;
+  } else if (overlay == "alert" && !alertDialogOpen) {
+    alertDialogOpen = true;
+    strlcpy(alertTitle, "Print finished", sizeof(alertTitle));
+    strlcpy(alertDetail, "Benchy.3mf", sizeof(alertDetail));
+  }
+
+  // Static: a sprite made on the stack starts with a garbage FreeFont pointer
+  // (TFT_eSprite doesn't clear it), which crashes the first font 1 text.
+  static TFT_eSprite strip(&tft);
+  strip.setTextFont(1);
+  strip.setColorDepth(16);
+  if (!strip.createSprite(SCREEN_W, STRIP_H)) {
+    server.send(503, "text/plain", "Not enough memory");
+  } else {
+    const uint32_t rowBytes = SCREEN_W * 3;
+    const uint32_t imageBytes = rowBytes * SCREEN_H;
+    uint8_t header[54] = {'B', 'M'};
+    auto put32 = [&](int at, uint32_t v) {
+      for (int i = 0; i < 4; i++) header[at + i] = (v >> (8 * i)) & 0xFF;
+    };
+    put32(2, 54 + imageBytes);
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, SCREEN_W);
+    put32(22, (uint32_t)(-SCREEN_H));  // negative height: rows stored top-down
+    header[26] = 1;
+    header[28] = 24;
+    put32(34, imageBytes);
+    WiFiClient client = server.client();
+    server.setContentLength(54 + imageBytes);
+    server.send(200, "image/bmp", "");
+    client.write(header, sizeof(header));
+
+    static uint8_t row[SCREEN_W * 3];
+    for (int top = 0; top < SCREEN_H; top += STRIP_H) {
+      // A card is skipped when memory is short for a moment (a TLS fetch in
+      // the background); the screen redraws it later, here the strip is redone.
+      for (int attempt = 0; attempt < 5; attempt++) {
+        uint32_t failuresBefore = spriteAllocFailures;
+        strip.setOrigin(0, -top);
+        strip.fillSprite(COL_BG);
+        gfx = &strip;
+        captureStrip = &strip;
+        drawCurrentPageFull();
+        updateCurrentPageDynamic();
+        gfx = &tft;
+        captureStrip = nullptr;
+        if (spriteAllocFailures == failuresBefore) break;
+        delay(150);
+      }
+      strip.setOrigin(0, 0);
+      for (int y = 0; y < STRIP_H; y++) {
+        for (int x = 0; x < SCREEN_W; x++) {
+          uint16_t c = strip.readPixel(x, y);
+          uint8_t r = (c >> 11) & 0x1F, g = (c >> 5) & 0x3F, b = c & 0x1F;
+          row[x * 3 + 0] = (b << 3) | (b >> 2);
+          row[x * 3 + 1] = (g << 2) | (g >> 4);
+          row[x * 3 + 2] = (r << 3) | (r >> 2);
+        }
+        client.write(row, rowBytes);
+      }
+    }
+    strip.deleteSprite();
+  }
+
+  currentPage = savedPage;
+  currentScreen = savedScreen;
+  focusMenuOpen = savedMenu;
+  alertDialogOpen = savedAlert;
+  strlcpy(alertTitle, savedTitle, sizeof(alertTitle));
+  strlcpy(alertDetail, savedDetail, sizeof(alertDetail));
+  if (!alertDialogOpen) setBacklight(sleepOff ? BL_OFF : sleepDimmed ? BL_DIM : BL_FULL);
+  pageDirty = true;  // the drawing above updated the redraw caches
+}
+
 // GET /api/widget?type=moon: draws one Home widget off-screen, exactly as it
 // would look right now, and returns it as a BMP image. (The display on this
 // board can't be read back, so this is the way to see a widget remotely.)
@@ -482,6 +582,7 @@ void setupWebServer() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/info", HTTP_GET, handleInfoGet);
   server.on("/api/widget", HTTP_GET, handleWidgetPreview);
+  server.on("/api/screen", HTTP_GET, handleScreenshot);
   server.on("/api/usage", HTTP_POST, handleUsagePost);
   server.on("/api/pc", HTTP_POST, handlePcPost);
   server.on("/api/usage", HTTP_GET, handleUsageGet);
