@@ -354,7 +354,7 @@ If you run [Scrutiny](https://github.com/AnalogJ/scrutiny), enter the address of
 
 ### Downloads (SABnzbd)
 
-Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Deskbuddy checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
+Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen (the card is titled **SABnzbd**). It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Deskbuddy checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
 
 Every 2 minutes Deskbuddy also checks SABnzbd's history, and a pop-up shows when a download fails. Failures from before Deskbuddy started don't pop up.
 
@@ -431,6 +431,10 @@ Prices are coloured: blue when Octopus pays you to use electricity, then green u
 - Confirm WiFi is connected
 - Check that the location values are valid
 - Verify that API requests are not being blocked
+
+### Fonts
+
+The screen uses anti-aliased fonts made from Lato (SIL Open Font License 1.1, see `src/fonts_OFL.txt`) in four sizes: 12 px for small labels, 15 px for most text, 24 px for big values and page titles, and 46 px for the Energy price. They are stored in flash as `src/ui_fonts.cpp`, which `tools/make_fonts.py` generates (it needs Python with Pillow, and Lato installed in Windows; edit the sizes or the characters at the top of the script). `User_Setup.h` must keep `#define SMOOTH_FONT`.
 
 ## Final Notes
 

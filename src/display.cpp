@@ -16,15 +16,87 @@ void drawCard(int x, int y, int w, int h, bool accent) {
   gfx->drawRoundRect(x, y, w, h, CARD_RADIUS, accent ? COL_ACCENT : COL_STROKE);
 }
 
+// =========================================================
+// TEXT
+// =========================================================
+namespace {
+
+const uint8_t* fontFor(uint8_t size) {
+  switch (size) {
+    case TEXT_CAPTION: return FONT_CAPTION;
+    case TEXT_VALUE:   return FONT_VALUE;
+    case TEXT_DISPLAY: return FONT_DISPLAY;
+    default:           return FONT_BODY;
+  }
+}
+
+// Loads the font for a size into g unless it already has it.
+void useFont(TFT_eSPI& g, uint8_t size) {
+  const uint8_t* font = fontFor(size);
+  if (g.fontLoaded && g.gFont.gArray == font) return;
+  g.loadFont(font);
+  g.setTextWrap(false, false);  // smooth text wraps by default; callers shorten it instead
+}
+
+// How far down to move text so its baseline lands where the built-in font
+// of the same number would have put it, for the current datum.
+int baselineShift(TFT_eSPI& g, uint8_t size) {
+  int oldH, oldBase;  // height and baseline of TFT_eSPI fonts 1, 2, 4 and 6
+  switch (size) {
+    case TEXT_CAPTION: oldH = 8;  oldBase = 7;  break;
+    case TEXT_VALUE:   oldH = 26; oldBase = 19; break;
+    case TEXT_DISPLAY: oldH = 48; oldBase = 36; break;
+    default:           oldH = 16; oldBase = 13; break;
+  }
+  int asc = g.gFont.maxAscent, h = g.gFont.yAdvance;
+  switch (g.getTextDatum()) {
+    case TL_DATUM: case TC_DATUM: case TR_DATUM: return oldBase - asc;
+    case ML_DATUM: case MC_DATUM: case MR_DATUM: return (oldBase - oldH / 2) - (asc - h / 2);
+    case BL_DATUM: case BC_DATUM: case BR_DATUM: return (oldBase - oldH) - (asc - h);
+    default: return 0;  // baseline datums
+  }
+}
+
+// A sprite that couldn't be made (memory was short) must not be drawn in: for
+// smooth fonts TFT_eSprite then makes a glyph-sized sprite of its own.
+bool canDraw(TFT_eSPI& g) {
+  return &g == &tft || static_cast<TFT_eSprite&>(g).created();
+}
+
+}  // namespace
+
+void drawText(TFT_eSPI& g, const String& text, int x, int y, uint8_t size) {
+  if (!text.length() || !canDraw(g)) return;
+  useFont(g, size);
+  g.drawString(text, x, y + baselineShift(g, size));
+}
+
+void drawTextCentre(TFT_eSPI& g, const String& text, int x, int y, uint8_t size) {
+  uint8_t datum = g.getTextDatum();
+  g.setTextDatum(TC_DATUM);
+  drawText(g, text, x, y, size);
+  g.setTextDatum(datum);
+}
+
+int measureText(TFT_eSPI& g, const String& text, uint8_t size) {
+  useFont(g, size);
+  return g.textWidth(text);
+}
+
+int textH(TFT_eSPI& g, uint8_t size) {
+  useFont(g, size);
+  return g.fontHeight();
+}
+
 uint16_t tint(uint16_t fg, uint16_t bg, uint8_t alpha) {
   return tft.alphaBlend(alpha, fg, bg);
 }
 
 // Shortens text with ".." until it fits in maxW pixels.
-String fitText(TFT_eSPI& g, const String& text, int font, int maxW) {
-  if (g.textWidth(text, font) <= maxW) return text;
+String fitText(TFT_eSPI& g, const String& text, uint8_t font, int maxW) {
+  if (measureText(g, text, font) <= maxW) return text;
   String cut = text;
-  while (cut.length() > 1 && g.textWidth(cut + "..", font) > maxW) cut.remove(cut.length() - 1);
+  while (cut.length() > 1 && measureText(g, cut + "..", font) > maxW) cut.remove(cut.length() - 1);
   return cut + "..";
 }
 
@@ -32,23 +104,23 @@ String fitText(TFT_eSPI& g, const String& text, int font, int maxW) {
 // Returns the width it used.
 int drawBigValue(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color) {
   spr.setTextColor(color, COL_PANEL);
-  int w4 = spr.textWidth(text, 4);
+  int w4 = measureText(spr, text, TEXT_VALUE);
   if (w4 <= maxW) {
-    spr.drawString(text, x, y, 4);
+    drawText(spr, text, x, y, TEXT_VALUE);
     return w4;
   }
-  String fitted = fitText(spr, text, 2, maxW);
-  spr.drawString(fitted, x, y + 5, 2);
-  return spr.textWidth(fitted, 2);
+  String fitted = fitText(spr, text, TEXT_BODY, maxW);
+  drawText(spr, fitted, x, y + 5, TEXT_BODY);
+  return measureText(spr, fitted, TEXT_BODY);
 }
 
 // A card's bottom line: font 2 when it fits in maxW, otherwise font 1
 // (shortened if need be). y is where font 2 goes; uses the current datum.
-void drawCardDetail(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color) {
+void drawCardDetail(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color, uint8_t size) {
   if (!text.length()) return;
   spr.setTextColor(color, COL_PANEL);
-  if (spr.textWidth(text, 2) <= maxW) spr.drawString(text, x, y, 2);
-  else spr.drawString(fitText(spr, text, 1, maxW), x, y + 4, 1);
+  if (size == TEXT_BODY && measureText(spr, text, TEXT_BODY) <= maxW) drawText(spr, text, x, y, TEXT_BODY);
+  else drawText(spr, fitText(spr, text, TEXT_CAPTION, maxW), x, y + 4, TEXT_CAPTION);
 }
 
 namespace {
@@ -68,12 +140,12 @@ void drawTopBar(const String& title) {
   gfx->setTextDatum(TL_DATUM);
   gfx->setTextColor(COL_TEXT, COL_BG);
   // Large (font 4) when it still leaves room for the compact clock.
-  int clockW = max(gfx->textWidth(use12HourClock() ? "00:00 AM" : "00:00", 2),
-                   gfx->textWidth(use12HourClock() ? "00:00 PM" : "00:00", 2));
-  int font = 10 + gfx->textWidth(title, 4) + TOPBAR_CLOCK_GAP + clockW <= TOPBAR_CLOCK_RIGHT ? 4 : 2;
+  int clockW = max(measureText(*gfx, use12HourClock() ? "00:00 AM" : "00:00", TEXT_BODY),
+                   measureText(*gfx, use12HourClock() ? "00:00 PM" : "00:00", TEXT_BODY));
+  int font = 10 + measureText(*gfx, title, TEXT_VALUE) + TOPBAR_CLOCK_GAP + clockW <= TOPBAR_CLOCK_RIGHT ? 4 : 2;
   String shown = fitText(*gfx, title, font, TOPBAR_CLOCK_RIGHT - 10);
-  gfx->drawString(shown, 10, font == 4 ? 7 : 12, font);
-  topBarTitleRight = 10 + gfx->textWidth(shown, font);
+  drawText(*gfx, shown, 10, font == 4 ? 7 : 12, font);
+  topBarTitleRight = 10 + measureText(*gfx, shown, font);
   topBarClockLeft = 0;
   topBarClockHash = 0;
 
@@ -98,13 +170,13 @@ void updateTopBarClock(bool show) {
     struct tm tmNow;
     localtime_r(&now, &tmNow);
     text = formatClockParts(tmNow, false);
-    if (TOPBAR_CLOCK_RIGHT - gfx->textWidth(text, 2) < topBarTitleRight + TOPBAR_CLOCK_GAP) text = "";
+    if (TOPBAR_CLOCK_RIGHT - measureText(*gfx, text, TEXT_BODY) < topBarTitleRight + TOPBAR_CLOCK_GAP) text = "";
   }
   uint32_t hash = textHash(text + "|" + String(COL_DIM) + "|" + String(COL_BG));
   if (hash == topBarClockHash) return;
   topBarClockHash = hash;
 
-  int left = text.length() ? TOPBAR_CLOCK_RIGHT - gfx->textWidth(text, 2) : TOPBAR_CLOCK_RIGHT;
+  int left = text.length() ? TOPBAR_CLOCK_RIGHT - measureText(*gfx, text, TEXT_BODY) : TOPBAR_CLOCK_RIGHT;
   int clearLeft = topBarClockLeft ? min(left, topBarClockLeft) : left;
   if (clearLeft < TOPBAR_CLOCK_RIGHT) {
     gfx->fillRect(clearLeft, 1, TOPBAR_CLOCK_RIGHT - clearLeft + 1, TOPBAR_H - 2, COL_BG);
@@ -113,7 +185,7 @@ void updateTopBarClock(bool show) {
   if (!text.length()) return;
   gfx->setTextDatum(TR_DATUM);
   gfx->setTextColor(COL_DIM, COL_BG);
-  gfx->drawString(text, TOPBAR_CLOCK_RIGHT, 12, 2);
+  drawText(*gfx, text, TOPBAR_CLOCK_RIGHT, 12, TEXT_BODY);
   gfx->setTextDatum(TL_DATUM);
 }
 
@@ -135,7 +207,7 @@ void drawNavBar() {
     if (active) gfx->fillRoundRect(bx + 5, y + 9, btnW - 10, pillH, pillH / 2, pill);
     gfx->setTextDatum(MC_DATUM);
     gfx->setTextColor(active ? COL_ACCENT : COL_DIM, active ? pill : COL_PANEL_ALT);
-    gfx->drawString(navPageName(page), bx + btnW / 2, y + NAV_H / 2 + 1, 2);
+    drawText(*gfx, navPageName(page), bx + btnW / 2, y + NAV_H / 2 + 1, TEXT_BODY);
   }
 
   gfx->setTextDatum(TL_DATUM);
@@ -207,14 +279,14 @@ int drawWrappedTextLimited(int x, int y, int maxW, const String& text, int font,
   gfx->setTextDatum(TL_DATUM);
   gfx->setTextColor(fg, bg);
 
-  const int lineH = gfx->fontHeight(font) + 2;
+  const int lineH = textH(*gfx, font) + 2;
   String line = "";
   String word = "";
   int linesDrawn = 0;
 
   auto flushLine = [&]() {
     if (linesDrawn >= maxLines) return;
-    if (line.length() > 0) gfx->drawString(line, x, y, font);
+    if (line.length() > 0) drawText(*gfx, line, x, y, font);
     y += lineH;
     line = "";
     linesDrawn++;
@@ -223,11 +295,11 @@ int drawWrappedTextLimited(int x, int y, int maxW, const String& text, int font,
   auto placeWordOnEmptyLine = [&]() {
     if (word.length() == 0 || linesDrawn >= maxLines) return;
 
-    while (gfx->textWidth(word, font) > maxW && word.length() > 1) {
+    while (measureText(*gfx, word, font) > maxW && word.length() > 1) {
       int cut = word.length();
-      while (cut > 1 && gfx->textWidth(word.substring(0, cut), font) > maxW) cut--;
+      while (cut > 1 && measureText(*gfx, word.substring(0, cut), font) > maxW) cut--;
       if (linesDrawn >= maxLines) return;
-      gfx->drawString(word.substring(0, cut), x, y, font);
+      drawText(*gfx, word.substring(0, cut), x, y, font);
       y += lineH;
       linesDrawn++;
       word = word.substring(cut);
@@ -248,7 +320,7 @@ int drawWrappedTextLimited(int x, int y, int maxW, const String& text, int font,
     }
 
     String candidate = line + " " + word;
-    if (gfx->textWidth(candidate, font) <= maxW) {
+    if (measureText(*gfx, candidate, font) <= maxW) {
       line = candidate;
       word = "";
       return;

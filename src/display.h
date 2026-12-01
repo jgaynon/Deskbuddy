@@ -8,7 +8,8 @@ constexpr int CARD_TITLE_Y = 7;       // font 2 label
 constexpr int CARD_VALUE_Y = 25;      // font 4 value
 constexpr int CARD_VALUE_Y_ALONE = 33; // font 4 value on a card with no bottom line
 constexpr int CARD_DETAIL_Y = 48;     // font 2 bottom line (font 1 is drawn 4 px lower)
-constexpr int CARD_DETAIL_BAR_Y = 45; // bottom line above a bar
+constexpr int CARD_DETAIL_BAR_Y = 45; // bottom line above a bar (caption size, drawn 4 px lower)
+constexpr int CARD_UNIT_DY = 6;       // a TEXT_BODY unit after a TEXT_VALUE value, on its baseline
 constexpr int CARD_BAR_Y = 62;        // the bar at the bottom
 constexpr int CARD_BAR_H = 4;
 
@@ -28,10 +29,25 @@ extern bool spriteAllocFailed;
 extern uint32_t spriteAllocFailures;
 extern void (*spriteCaptureHook)(TFT_eSprite& spr);
 void pushSpriteAndDelete(TFT_eSprite& spr, int x, int y);
+// Text. All of it is drawn through these, in one of four anti-aliased sizes
+// (src/ui_fonts.cpp). The sizes keep the numbers of the built-in fonts they
+// replaced, and the text sits on the same baseline those did, so a layout made
+// for font 2 works with TEXT_BODY.
+constexpr uint8_t TEXT_CAPTION = 1;  // 12 px: small labels and scales
+constexpr uint8_t TEXT_BODY = 2;     // 15 px: labels and most text
+constexpr uint8_t TEXT_VALUE = 4;    // 24 px: big values and page titles
+constexpr uint8_t TEXT_DISPLAY = 6;  // 46 px: the Energy price (digits, '.', '-', 'p' and ':' only)
+void drawText(TFT_eSPI& g, const String& text, int x, int y, uint8_t size);
+void drawTextCentre(TFT_eSPI& g, const String& text, int x, int y, uint8_t size);
+int measureText(TFT_eSPI& g, const String& text, uint8_t size);
+int textH(TFT_eSPI& g, uint8_t size);
+
 uint16_t tint(uint16_t fg, uint16_t bg, uint8_t alpha);  // fg mixed into bg, 0-255
-String fitText(TFT_eSPI& g, const String& text, int font, int maxW);
+String fitText(TFT_eSPI& g, const String& text, uint8_t size, int maxW);
 int drawBigValue(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color);
-void drawCardDetail(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color);
+// size TEXT_CAPTION: always small (cards with a bar under the line).
+void drawCardDetail(TFT_eSprite& spr, const String& text, int x, int y, int maxW, uint16_t color,
+                    uint8_t size = TEXT_BODY);
 void drawCleanSunIcon(TFT_eSprite& spr, int cx, int cy, uint16_t c);
 void drawMoonIcon(TFT_eSprite& spr, int cx, int cy, uint16_t c);
 int drawWrappedTextLimited(int x, int y, int maxW, const String& text, int font, uint16_t fg, uint16_t bg, int maxLines);

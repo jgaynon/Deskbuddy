@@ -79,14 +79,14 @@ String formatMinuteOfDay(int minOfDay) {
 }
 
 String tempText() {
-  if (isnan(tempC)) return unitKey == "imperial" ? "--.-F" : "--.-C";
+  if (isnan(tempC)) return unitKey == "imperial" ? "--.-°F" : "--.-°C";
 
   if (unitKey == "imperial") {
     float f = tempC * 9.0f / 5.0f + 32.0f;
-    return String(f, 1) + "F";
+    return String(f, 1) + "°F";
   }
 
-  return String(tempC, 1) + "C";
+  return String(tempC, 1) + "°C";
 }
 
 String formatDisplayTemp(float value) {
@@ -94,14 +94,14 @@ String formatDisplayTemp(float value) {
 
   if (unitKey == "imperial") {
     float f = value * 9.0f / 5.0f + 32.0f;
-    return String((int)roundf(f)) + "F";
+    return String((int)roundf(f)) + "°";
   }
 
-  return String((int)roundf(value)) + "C";
+  return String((int)roundf(value)) + "°";  // the unit is in the big value
 }
 
 String tempRangeText() {
-  return "H:" + formatDisplayTemp(tempMaxC) + "  L:" + formatDisplayTemp(tempMinC);
+  return "H " + formatDisplayTemp(tempMaxC) + "  L " + formatDisplayTemp(tempMinC);
 }
 
 String rainText() {
@@ -131,7 +131,7 @@ String windDirectionText() {
 
   const char* dirs[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
   int idx = (int)roundf(windDirectionDeg / 45.0f) % 8;
-  return String(dirs[idx]) + " " + String((int)roundf(windDirectionDeg)) + "deg";
+  return String(dirs[idx]) + " " + String((int)roundf(windDirectionDeg)) + "°";
 }
 
 String kpText() {

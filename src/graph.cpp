@@ -129,10 +129,12 @@ void beginCard(int w, int h, const String& label, const String& value, uint16_t 
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, 7, 1);
+  int valueW = measureText(sprSmall, value, TEXT_BODY);
+  // The label is left out rather than cut short (the value's unit says what it is).
+  if (measureText(sprSmall, label, TEXT_CAPTION) <= w - 20 - valueW - 6) drawText(sprSmall, label, 10, 7, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(valueColor, COL_PANEL);
-  sprSmall.drawString(value, w - 10, 3, 2);
+  drawText(sprSmall, value, w - 10, 3, TEXT_BODY);
   sprSmall.setTextDatum(TL_DATUM);
 }
 
@@ -140,8 +142,8 @@ void beginCard(int w, int h, const String& label, const String& value, uint16_t 
 void drawScale(int w, int plotY, int plotH, float lo, float hi) {
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(scaleText(hi), w - 8, plotY, 1);
-  sprSmall.drawString(scaleText(lo), w - 8, plotY + plotH - 8, 1);
+  drawText(sprSmall, scaleText(hi), w - 8, plotY, TEXT_CAPTION);
+  drawText(sprSmall, scaleText(lo), w - 8, plotY + plotH - 8, TEXT_CAPTION);
   sprSmall.setTextDatum(TL_DATUM);
 }
 
@@ -155,8 +157,8 @@ void drawEmptyGraph(int x, int y, int w, int h, const String& label, const char*
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, 7, 1);
-  sprSmall.drawString(message, 10, 32, 2);
+  drawText(sprSmall, label, 10, 7, TEXT_CAPTION);
+  drawText(sprSmall, message, 10, 32, TEXT_BODY);
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
@@ -291,10 +293,17 @@ void drawTwoSeriesGraph(int x, int y, int w, int h, uint32_t& cache, bool force,
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(colorA, COL_PANEL);
-  sprSmall.drawString(String(nameA) + " " + (lastA >= 0 ? String(lastA) + "%" : String("--")), 10, 7, 1);
+  // "CPU 14%" and "RAM 56%"; without the % signs when both don't fit.
+  String textA = String(nameA) + " " + (lastA >= 0 ? String(lastA) + "%" : String("--"));
+  String textB = String(nameB) + " " + (lastB >= 0 ? String(lastB) + "%" : String("--"));
+  if (measureText(sprSmall, textA, TEXT_CAPTION) + 8 + measureText(sprSmall, textB, TEXT_CAPTION) > w - 20) {
+    textA.replace("%", "");
+    textB.replace("%", "");
+  }
+  drawText(sprSmall, textA, 10, 7, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(colorB, COL_PANEL);
-  sprSmall.drawString(String(nameB) + " " + (lastB >= 0 ? String(lastB) + "%" : String("--")), w - 10, 7, 1);
+  drawText(sprSmall, textB, w - 10, 7, TEXT_CAPTION);
   sprSmall.setTextDatum(TL_DATUM);
 
   int px = 10, py = 20, pw = w - 20, ph = h - 20 - PLOT_BOTTOM_MARGIN;
@@ -330,8 +339,8 @@ void drawPiholeGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
   plotBars(sprSmall, px, py, pw, ph, percent, s.historyCount, 0, hi, accentColor);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(String((int)hi) + "%", w - 8, py, 1);
-  sprSmall.drawString("0", w - 8, py + ph - 8, 1);
+  drawText(sprSmall, String((int)hi) + "%", w - 8, py, TEXT_CAPTION);
+  drawText(sprSmall, "0", w - 8, py + ph - 8, TEXT_CAPTION);
   sprSmall.setTextDatum(TL_DATUM);
   pushSpriteAndDelete(sprSmall, x, y);
 }

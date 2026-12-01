@@ -1,0 +1,140 @@
+"""Generate Deskbuddy's anti-aliased UI fonts (src/ui_fonts.cpp).
+
+TFT_eSPI draws "smooth" fonts from VLW data: a 24-byte header, 28 bytes of
+metrics per glyph and an 8-bit coverage bitmap per glyph. This renders each
+glyph from a TrueType font with FreeType (via Pillow) and writes the VLW data
+as C arrays, so the fonts live in flash and need no file system.
+
+The fonts are made from Lato 2.015 by Lukasz Dziedzic (SIL Open Font License
+1.1, see src/fonts_OFL.txt). Lato is a Reserved Font Name, so the generated
+fonts are not called Lato.
+
+usage: python tools/make_fonts.py [--preview out.png]
+"""
+import argparse
+import math
+import os
+import struct
+
+from PIL import Image, ImageDraw, ImageFont
+
+FONT_DIR = r'C:\Windows\Fonts'
+REGULAR = 'LatoWeb-Regular.ttf'
+SEMIBOLD = 'LatoWeb-Semibold.ttf'
+
+ASCII = ''.join(chr(c) for c in range(0x21, 0x7F))
+EXTRA = '\u00b0\u00b7\u2026'  # degree sign, middle dot, ellipsis
+
+# name, file, pixel size, characters, gamma (<1 makes small text a little heavier)
+FONTS = [
+    ('FONT_CAPTION', SEMIBOLD, 12, ASCII + EXTRA, 0.80),
+    ('FONT_BODY', REGULAR, 15, ASCII + EXTRA, 0.85),
+    ('FONT_VALUE', SEMIBOLD, 24, ASCII + EXTRA, 1.0),
+    ('FONT_DISPLAY', SEMIBOLD, 46, '0123456789.-p:', 1.0),
+]
+SPACE_EM = 0.26  # space width; TFT_eSPI derives it from the header's ascent + descent
+
+
+def glyph(font, ch, ascent, gamma):
+    """Returns (bitmap bytes, width, height, xAdvance, dY, dX) for one character."""
+    mask, (ox, oy) = font.getmask2(ch, mode='L')
+    w, h = mask.size
+    data = bytes(mask)
+    if gamma != 1.0 and data:
+        lut = bytes(min(255, round(255 * (v / 255) ** gamma)) for v in range(256))
+        data = data.translate(lut)
+    adv = round(font.getlength(ch))
+    return data, w, h, adv, ascent - oy, ox
+
+
+def build(path, size, chars, gamma):
+    font = ImageFont.truetype(path, size)
+    ascent, descent = font.getmetrics()
+    glyphs = []
+    for ch in sorted(set(chars), key=ord):
+        data, w, h, adv, dy, dx = glyph(font, ch, ascent, gamma)
+        glyphs.append((ord(ch), data, w, h, adv, dy, dx))
+    # Header ascent + descent only set the space width (line metrics come from the glyphs).
+    space = max(3, round(size * SPACE_EM))
+    hdr_sum = math.ceil(space * 7 / 2)  # TFT_eSPI: spaceWidth = (ascent + descent) * 2 / 7, rounded down
+    hdr_asc = min(ascent, hdr_sum - 1)
+    hdr_desc = hdr_sum - hdr_asc
+    out = struct.pack('>6i', len(glyphs), 11, size, 0, hdr_asc, hdr_desc)
+    for code, data, w, h, adv, dy, dx in glyphs:
+        out += struct.pack('>7i', code, h, w, adv, dy, dx, 0)
+    for g in glyphs:
+        out += g[1]
+    return out, glyphs, space
+
+
+def c_array(name, data, comment):
+    lines = [f'// {comment}', f'const uint8_t {name}[] PROGMEM = {{']
+    for i in range(0, len(data), 24):
+        lines.append('  ' + ', '.join(f'0x{b:02x}' for b in data[i:i + 24]) + ',')
+    lines.append('};')
+    return '\n'.join(lines)
+
+
+def preview(fonts, out):
+    """Draws sample text the way TFT_eSPI would, on the default theme's colours."""
+    bg, panel, text, dim, accent = (8, 20, 24), (16, 32, 48), (255, 255, 255), (156, 170, 230), (0, 255, 0)
+    img = Image.new('RGB', (240, 200), bg)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((8, 8, 115, 77), 10, fill=panel, outline=(49, 61, 99))
+    d.rounded_rectangle((124, 8, 231, 77), 10, fill=panel, outline=(49, 61, 99))
+
+    def draw(name, s, x, y, color, surface):
+        _, glyphs, space = fonts[name]
+        table = {g[0]: g for g in glyphs}
+        max_asc = max(g[5] for g in glyphs)
+        for ch in s:
+            if ch == ' ':
+                x += space
+                continue
+            code, data, w, h, adv, dy, dx = table[ord(ch)]
+            top = y + max_asc - dy
+            for j in range(h):
+                for i in range(w):
+                    a = data[j * w + i] / 255
+                    if a:
+                        img.putpixel((x + dx + i, top + j),
+                                     tuple(round(c * a + b * (1 - a)) for c, b in zip(color, surface)))
+            x += adv
+
+    draw('FONT_BODY', 'Outdoor', 18, 14, dim, panel)
+    draw('FONT_VALUE', '14.7\u00b0C', 18, 32, text, panel)
+    draw('FONT_BODY', 'H 15\u00b0  L 12\u00b0', 18, 56, accent, panel)
+    draw('FONT_BODY', 'Downloads', 134, 14, dim, panel)
+    draw('FONT_VALUE', '107', 134, 32, text, panel)
+    draw('FONT_CAPTION', '1h 17m  487 GB', 134, 59, accent, panel)
+    draw('FONT_DISPLAY', '33.7p', 10, 90, (255, 165, 0), bg)
+    draw('FONT_CAPTION', 'Now, until 8:30 PM  \u00b7  Next 32.9p', 10, 150, dim, bg)
+    draw('FONT_BODY', 'Home    Notes    Status    Energy', 12, 172, dim, bg)
+    img.resize((720, 600), Image.NEAREST).save(out)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--preview')
+    args = ap.parse_args()
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    fonts, parts = {}, []
+    for name, file, size, chars, gamma in FONTS:
+        data, glyphs, space = build(os.path.join(FONT_DIR, file), size, chars, gamma)
+        fonts[name] = (data, glyphs, space)
+        weight = 'Semibold' if file == SEMIBOLD else 'Regular'
+        parts.append(c_array(name, data, f'{size} px {weight}, {len(glyphs)} glyphs, {len(data)} bytes'))
+        print(f'{name}: {size}px {weight}, {len(glyphs)} glyphs, {len(data)} bytes')
+    header = ('// Generated by tools/make_fonts.py - do not edit.\n'
+              '// Anti-aliased UI fonts made from Lato 2.015, Copyright (c) 2011-2015 by tyPoland\n'
+              '// Lukasz Dziedzic, with Reserved Font Name "Lato". Licensed under the SIL Open\n'
+              '// Font License 1.1 (see fonts_OFL.txt).\n'
+              '#include <Arduino.h>\n#include "ui_fonts.h"\n\n')
+    with open(os.path.join(root, 'src', 'ui_fonts.cpp'), 'w', newline='\n') as f:
+        f.write(header + '\n\n'.join(parts) + '\n')
+    if args.preview:
+        preview(fonts, args.preview)
+
+
+if __name__ == '__main__':
+    main()

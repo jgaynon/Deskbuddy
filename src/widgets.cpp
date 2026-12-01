@@ -73,31 +73,36 @@ void drawClockWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
 
   makeSpriteCard(sprSmall, w, h);
 
-  sprSmall.setTextDatum(TL_DATUM);
+  // Sunrise and sunset on the right, right-aligned, with their icons in front.
+  const int timesW = max(measureText(sprSmall, sr, TEXT_BODY), measureText(sprSmall, ss, TEXT_BODY));
+  const int iconX = w - 10 - timesW - 13;  // icon centre
+  sprSmall.setTextDatum(TR_DATUM);
+  sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
+  drawText(sprSmall, sr, w - 10, 15, TEXT_BODY);
+  drawText(sprSmall, ss, w - 10, 43, TEXT_BODY);
+  drawCleanSunIcon(sprSmall, iconX, 22, COL_ACCENT);
+  drawMoonIcon(sprSmall, iconX, 50, COL_ACCENT);
 
+  // The time, with AM/PM in the small size. Without seconds if it would run
+  // into the icons.
+  sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-  if (use12HourClock()) {
-    int splitAt = timeBuf.lastIndexOf(' ');
-    String clockMain = splitAt > 0 ? timeBuf.substring(0, splitAt) : timeBuf;
-    String clockSuffix = splitAt > 0 ? timeBuf.substring(splitAt + 1) : "";
-    sprSmall.drawString(clockMain, 10, 11, 4);
-    if (clockSuffix.length() > 0) {
-      int suffixX = 10 + sprSmall.textWidth(clockMain, 4) + 4;
-      sprSmall.drawString(clockSuffix, suffixX, 18, 2);
-    }
-  } else {
-    sprSmall.drawString(timeBuf, 10, 11, 4);
+  const int maxRight = iconX - 9 - 4;
+  for (int withSeconds = 1; withSeconds >= 0; withSeconds--) {
+    String t = formatClockParts(tmNow, withSeconds);
+    int splitAt = use12HourClock() ? t.lastIndexOf(' ') : -1;
+    String main = splitAt > 0 ? t.substring(0, splitAt) : t;
+    String suffix = splitAt > 0 ? t.substring(splitAt + 1) : "";
+    int mainW = measureText(sprSmall, main, TEXT_VALUE);
+    int totalW = mainW + (suffix.length() ? 3 + measureText(sprSmall, suffix, TEXT_CAPTION) : 0);
+    if (withSeconds && 10 + totalW > maxRight) continue;
+    drawText(sprSmall, main, 10, 11, TEXT_VALUE);
+    if (suffix.length()) drawText(sprSmall, suffix, 10 + mainW + 3, 23, TEXT_CAPTION);
+    break;
   }
 
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(dateBuf, 10, 45, 2);
-
-  drawCleanSunIcon(sprSmall, 151, 22, COL_ACCENT);
-  drawMoonIcon(sprSmall, 151, 50, COL_ACCENT);
-
-  sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
-  sprSmall.drawString(sr, 165, 15, 2);
-  sprSmall.drawString(ss, 165, 43, 2);
+  drawText(sprSmall, dateBuf, 10, 45, TEXT_BODY);
 
   pushSpriteAndDelete(sprSmall, x, y);
 }
@@ -113,10 +118,9 @@ void drawMetricSprite(int x, int y, int w, int h, const char* label, const Strin
 
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
 
-  sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-  sprSmall.drawString(value, 10, detail.length() ? CARD_VALUE_Y : CARD_VALUE_Y_ALONE, 4);
+  drawBigValue(sprSmall, value, 10, detail.length() ? CARD_VALUE_Y : CARD_VALUE_Y_ALONE, w - 20, COL_TEXT);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, COL_ACCENT);
 
   pushSpriteAndDelete(sprSmall, x, y);
@@ -133,10 +137,9 @@ void drawWeatherStyleMetricSprite(int x, int y, int w, int h, const char* label,
 
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
 
-  sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-  sprSmall.drawString(value, 10, detail.length() ? CARD_VALUE_Y : CARD_VALUE_Y_ALONE, 4);
+  drawBigValue(sprSmall, value, 10, detail.length() ? CARD_VALUE_Y : CARD_VALUE_Y_ALONE, w - 20, COL_TEXT);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, COL_ACCENT);
 
   pushSpriteAndDelete(sprSmall, x, y);
@@ -155,20 +158,20 @@ void drawSunEventWidget(int x, int y, int w, int h, uint32_t& cache, bool force)
 
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
 
   sprSmall.setTextColor(COL_TEXT, COL_PANEL);
   if (use12HourClock()) {
     int splitAt = value.lastIndexOf(' ');
     String mainValue = splitAt > 0 ? value.substring(0, splitAt) : value;
     String suffix = splitAt > 0 ? value.substring(splitAt + 1) : "";
-    sprSmall.drawString(mainValue, 10, CARD_VALUE_Y_ALONE, 4);
+    drawText(sprSmall, mainValue, 10, CARD_VALUE_Y_ALONE, TEXT_VALUE);
     if (suffix.length() > 0) {
-      int suffixX = 10 + sprSmall.textWidth(mainValue, 4) + 3;
-      sprSmall.drawString(suffix, suffixX, CARD_VALUE_Y_ALONE + 8, 2);
+      int suffixX = 10 + measureText(sprSmall, mainValue, TEXT_VALUE) + 3;
+      drawText(sprSmall, suffix, suffixX, CARD_VALUE_Y_ALONE + CARD_UNIT_DY, TEXT_BODY);
     }
   } else {
-    sprSmall.drawString(value, 10, CARD_VALUE_Y_ALONE, 4);
+    drawText(sprSmall, value, 10, CARD_VALUE_Y_ALONE, TEXT_VALUE);
   }
 
   pushSpriteAndDelete(sprSmall, x, y);
@@ -184,10 +187,10 @@ void drawPlaceholderSprite(int x, int y, int w, int h, const char* label, uint32
 
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
 
   sprSmall.setTextColor(COL_STROKE, COL_PANEL);
-  sprSmall.drawString("Empty", 10, 31, 2);
+  drawText(sprSmall, "Empty", 10, 31, TEXT_BODY);
 
   pushSpriteAndDelete(sprSmall, x, y);
 }
@@ -205,16 +208,16 @@ void drawFocusTimerWidget(int x, int y, int w, int h, uint32_t& cache, bool forc
 
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString("Timer", 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, "Timer", 10, CARD_TITLE_Y, TEXT_BODY);
 
   if (focusMenuOpen) {
     sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-    sprSmall.drawString("Select", 10, CARD_VALUE_Y, 4);
+    drawText(sprSmall, "Select", 10, CARD_VALUE_Y, TEXT_VALUE);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString("duration", 10, CARD_DETAIL_Y, 2);
+    drawText(sprSmall, "duration", 10, CARD_DETAIL_Y, TEXT_BODY);
   } else {
     sprSmall.setTextColor(focusTimerFinished ? COL_GREEN : COL_TEXT, COL_PANEL);
-    sprSmall.drawString(value, 10, CARD_VALUE_Y, 4);
+    drawText(sprSmall, value, 10, CARD_VALUE_Y, TEXT_VALUE);
     drawCardDetail(sprSmall, hint, 10, CARD_DETAIL_Y, w - 20, COL_DIM);
   }
 
@@ -256,13 +259,13 @@ void drawUsageWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(stale ? "AI usage (old)" : "AI usage", 10, 5, 1);
+  drawText(sprSmall, stale ? "AI usage (old)" : "AI usage", 10, 5, TEXT_CAPTION);
 
   if (!hasData) {
     sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-    sprSmall.drawString("No data yet", 10, 26, 2);
+    drawText(sprSmall, "No data yet", 10, 26, TEXT_BODY);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString("Start PC script", 10, 48, 1);
+    drawText(sprSmall, "Start PC script", 10, 48, TEXT_CAPTION);
     pushSpriteAndDelete(sprSmall, x, y);
     return;
   }
@@ -275,12 +278,12 @@ void drawUsageWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
 
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(stale ? COL_DIM : COL_TEXT, COL_PANEL);
-    sprSmall.drawString(row.label, barX, rowY, 2);
+    drawText(sprSmall, row.label, barX, rowY, TEXT_BODY);
 
     sprSmall.setTextDatum(TR_DATUM);
     uint16_t valueColor = stale ? COL_DIM : (row.percent >= 0 ? usageBarColor(row.percent) : COL_TEXT);
     sprSmall.setTextColor(valueColor, COL_PANEL);
-    sprSmall.drawString(row.text, w - 10, rowY, 2);
+    drawText(sprSmall, row.text, w - 10, rowY, TEXT_BODY);
 
     drawUsageBar(sprSmall, barX, rowY + 17, barW, 4, row.percent,
                  stale ? COL_DIM : usageBarColor(row.percent));
@@ -309,10 +312,10 @@ void drawMoonWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString("Moon", 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, "Moon", 10, CARD_TITLE_Y, TEXT_BODY);
 
   sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-  sprSmall.drawString(String(percent) + "%", 10, CARD_VALUE_Y, 4);
+  drawText(sprSmall, String(percent) + "%", 10, CARD_VALUE_Y, TEXT_VALUE);
   drawCardDetail(sprSmall, moonPhaseName(moon.phaseIndex), 10, CARD_DETAIL_Y, w - 20, COL_ACCENT);
 
   drawMoonPhase(sprSmall, w - 24, 33, 16, moon.ageDays, southern, COL_MOON, COL_PANEL_ALT);

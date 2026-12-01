@@ -14,9 +14,9 @@ void drawFocusMenuOverlay(bool force) {
 
   gfx->setTextDatum(TL_DATUM);
   gfx->setTextColor(COL_TEXT, COL_PANEL);
-  gfx->drawString("Start a timer", TIMER_MENU_X + 14, TIMER_MENU_Y + 12, 2);
+  drawText(*gfx, "Start a timer", TIMER_MENU_X + 14, TIMER_MENU_Y + 12, TEXT_BODY);
   gfx->setTextColor(COL_DIM, COL_PANEL);
-  gfx->drawString("How long?", TIMER_MENU_X + 14, TIMER_MENU_Y + 30, 2);
+  drawText(*gfx, "How long?", TIMER_MENU_X + 14, TIMER_MENU_Y + 30, TEXT_BODY);
 
   const int btnW = 74;
   const int btnH = 28;
@@ -37,7 +37,7 @@ void drawFocusMenuOverlay(bool force) {
   for (int i = 0; i < 6; i++) {
     gfx->fillRoundRect(xs[i], ys[i], btnW, btnH, btnH / 2, btnFill);
     gfx->setTextColor(COL_TEXT, btnFill);
-    gfx->drawCentreString(labels[i].c_str(), xs[i] + btnW / 2, ys[i] + 6, 2);
+    drawTextCentre(*gfx, labels[i].c_str(), xs[i] + btnW / 2, ys[i] + 6, TEXT_BODY);
   }
 
   const int actionY = TIMER_MENU_Y + 160;
@@ -50,10 +50,10 @@ void drawFocusMenuOverlay(bool force) {
     uint16_t fill = tint(actionColor, COL_PANEL, 72);
     gfx->fillRoundRect(actionX, actionY - 4, actionW, 26, 13, fill);
     gfx->setTextColor(actionColor, fill);
-    gfx->drawCentreString(actionLabel, actionX + actionW / 2, actionY + 1, 2);
+    drawTextCentre(*gfx, actionLabel, actionX + actionW / 2, actionY + 1, TEXT_BODY);
   } else {
     gfx->setTextColor(COL_DIM, COL_PANEL);
-    gfx->drawCentreString("Tap outside to close", TIMER_MENU_X + TIMER_MENU_W / 2, TIMER_MENU_Y + TIMER_MENU_H - 24, 2);
+    drawTextCentre(*gfx, "Tap outside to close", TIMER_MENU_X + TIMER_MENU_W / 2, TIMER_MENU_Y + TIMER_MENU_H - 24, TEXT_BODY);
   }
 }
 
@@ -84,14 +84,14 @@ void drawAlertOverlay(bool force) {
     const int cx = ALERT_X + ALERT_W / 2;
     gfx->setTextDatum(TC_DATUM);
     gfx->setTextColor(COL_TEXT, COL_PANEL);
-    if (gfx->textWidth(alertTitle, 4) <= ALERT_W - 24) gfx->drawString(alertTitle, cx, ALERT_Y + 20, 4);
-    else gfx->drawString(fitText(*gfx, alertTitle, 2, ALERT_W - 24), cx, ALERT_Y + 25, 2);
+    if (measureText(*gfx, alertTitle, TEXT_VALUE) <= ALERT_W - 24) drawText(*gfx, alertTitle, cx, ALERT_Y + 20, TEXT_VALUE);
+    else drawText(*gfx, fitText(*gfx, alertTitle, TEXT_BODY, ALERT_W - 24), cx, ALERT_Y + 25, TEXT_BODY);
     gfx->setTextColor(COL_ACCENT, COL_PANEL);
-    gfx->drawString(fitText(*gfx, alertDetail, 2, ALERT_W - 24), cx, ALERT_Y + 50, 2);
+    drawText(*gfx, fitText(*gfx, alertDetail, TEXT_BODY, ALERT_W - 24), cx, ALERT_Y + 50, TEXT_BODY);
     gfx->drawFastHLine(ALERT_X + 14, ALERT_Y + 76, ALERT_W - 28, COL_STROKE);
     gfx->setTextDatum(TL_DATUM);
     gfx->setTextColor(COL_DIM, COL_PANEL);
-    gfx->drawString("Tap to dismiss", ALERT_X + 14, ALERT_Y + 84, 2);
+    drawText(*gfx, "Tap to dismiss", ALERT_X + 14, ALERT_Y + 84, TEXT_BODY);
   }
 
   if (force || textHash(countdown) != cacheAlertCountdown) {
@@ -99,7 +99,7 @@ void drawAlertOverlay(bool force) {
     gfx->fillRect(ALERT_X + ALERT_W - 56, ALERT_Y + 82, 42, 18, COL_PANEL);
     gfx->setTextDatum(TR_DATUM);
     gfx->setTextColor(COL_DIM, COL_PANEL);
-    gfx->drawString(countdown, ALERT_X + ALERT_W - 14, ALERT_Y + 84, 2);
+    drawText(*gfx, countdown, ALERT_X + ALERT_W - 14, ALERT_Y + 84, TEXT_BODY);
     gfx->setTextDatum(TL_DATUM);
   }
 }
@@ -234,12 +234,12 @@ void drawStatusCard(int x, int y, int w, const char* label, const String& value,
   makeSpriteCard(sprSmall, w, PAGE_WIDGET_H);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString(label, 10, CARD_TITLE_Y, 2);
-  int unitW = unit.length() ? sprSmall.textWidth(unit, 2) + 4 : 0;
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_BODY);
+  int unitW = unit.length() ? measureText(sprSmall, unit, TEXT_BODY) + 4 : 0;
   int valueW = drawBigValue(sprSmall, value, 10, CARD_VALUE_Y, w - 20 - unitW, valueColor);
   if (unit.length()) {
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString(unit, 10 + valueW + 4, CARD_VALUE_Y + 8, 2);
+    drawText(sprSmall, unit, 10 + valueW + 4, CARD_VALUE_Y + CARD_UNIT_DY, TEXT_BODY);
   }
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, detailColor);
   pushSpriteAndDelete(sprSmall, x, y);
@@ -250,7 +250,7 @@ void drawNetworkCard(int x, int y, int w) {
   makeSpriteCard(sprSmall, w, PAGE_WIDGET_H);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString("WiFi radio", 10, CARD_TITLE_Y, 2);
+  drawText(sprSmall, "WiFi radio", 10, CARD_TITLE_Y, TEXT_BODY);
   drawBigValue(sprSmall, wifiEnabled ? "On" : "Off", 10, CARD_VALUE_Y, 50, wifiEnabled ? COL_TEXT : COL_DIM);
   const int sw = 40, sh = 22, sx = w - 10 - sw, sy = CARD_VALUE_Y;
   sprSmall.fillRoundRect(sx, sy, sw, sh, sh / 2, wifiEnabled ? COL_ACCENT : tint(COL_STROKE, COL_PANEL, 200));

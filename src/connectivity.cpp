@@ -63,7 +63,7 @@ void drawInfoScreen(const char* title) {
   tft.drawFastHLine(0, TOPBAR_H - 1, SCREEN_W, COL_STROKE);
   tft.setTextDatum(TL_DATUM);
   tft.setTextColor(COL_TEXT, COL_PANEL_ALT);
-  tft.drawString(title, 10, 9, 2);
+  drawText(tft, title, 10, 9, TEXT_BODY);
 }
 
 void showSetupPortalScreen() {
@@ -72,23 +72,23 @@ void showSetupPortalScreen() {
   drawCard(8, 44, 224, 228, true);
 
   tft.setTextColor(COL_DIM, COL_PANEL);
-  tft.drawString("1. On your phone, join WiFi:", 18, 56, 2);
+  drawText(tft, "1. On your phone, join WiFi:", 18, 56, TEXT_BODY);
   tft.setTextColor(COL_ACCENT, COL_PANEL);
-  tft.drawString(SETUP_AP_NAME, 18, 78, 4);
+  drawText(tft, SETUP_AP_NAME, 18, 78, TEXT_VALUE);
 
   tft.setTextColor(COL_TEXT, COL_PANEL);
-  tft.drawString("2. A setup page opens.", 18, 116, 2);
+  drawText(tft, "2. A setup page opens.", 18, 116, TEXT_BODY);
   tft.setTextColor(COL_DIM, COL_PANEL);
-  tft.drawString("If not, browse to", 30, 136, 2);
+  drawText(tft, "If not, browse to", 30, 136, TEXT_BODY);
   tft.setTextColor(COL_ACCENT, COL_PANEL);
-  tft.drawString("192.168.4.1", 30, 154, 2);
+  drawText(tft, "192.168.4.1", 30, 154, TEXT_BODY);
 
   tft.setTextColor(COL_TEXT, COL_PANEL);
-  tft.drawString("3. Pick your network,", 18, 182, 2);
-  tft.drawString("    enter the password, save.", 18, 200, 2);
+  drawText(tft, "3. Pick your network,", 18, 182, TEXT_BODY);
+  drawText(tft, "    enter the password, save.", 18, 200, TEXT_BODY);
 
   tft.setTextColor(COL_DIM, COL_PANEL);
-  tft.drawString("Closes after " + String(SETUP_PORTAL_TIMEOUT_SEC / 60) + " min if unused.", 18, 240, 2);
+  drawText(tft, "Closes after " + String(SETUP_PORTAL_TIMEOUT_SEC / 60) + " min if unused.", 18, 240, TEXT_BODY);
 }
 
 void showUpdateScreen(const String& source) {
@@ -96,11 +96,11 @@ void showUpdateScreen(const String& source) {
   drawInfoScreen("Firmware update");
   drawCard(8, 44, 224, 160, true);
   tft.setTextColor(COL_TEXT, COL_PANEL);
-  tft.drawString("Updating Deskbuddy", 18, 58, 4);
+  drawText(tft, "Updating Deskbuddy", 18, 58, TEXT_VALUE);
   tft.setTextColor(COL_DIM, COL_PANEL);
-  tft.drawString("Via " + source, 18, 90, 2);
+  drawText(tft, "Via " + source, 18, 90, TEXT_BODY);
   tft.setTextColor(COL_YELLOW, COL_PANEL);
-  tft.drawString("Do not unplug.", 18, 110, 2);
+  drawText(tft, "Do not unplug.", 18, 110, TEXT_BODY);
 }
 
 // percent < 0 means the total size is unknown; detail is shown under the bar.
@@ -114,7 +114,7 @@ void drawUpdateProgress(int percent, const String& detail) {
   tft.fillRect(bx, by + bh + 6, bw, 18, COL_PANEL);
   tft.setTextColor(COL_TEXT, COL_PANEL);
   String text = detail.length() ? detail : String(percent) + "%";
-  tft.drawString(text, bx, by + bh + 6, 2);
+  drawText(tft, text, bx, by + bh + 6, TEXT_BODY);
 }
 
 // =========================================================

@@ -27,6 +27,7 @@
 #define LOAD_FONT7  // 7-segment
 #define LOAD_FONT8  // Ekstra stor
 #define LOAD_GFXFF  // FreeFonts
+#define SMOOTH_FONT // anti-aliased fonts from flash (src/ui_fonts.cpp)
 
 #define SPI_FREQUENCY  40000000
 // SPI clock frequency for touch controller

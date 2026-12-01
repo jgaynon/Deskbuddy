@@ -46,7 +46,7 @@ void setup() {
 
   tft.fillScreen(TFT_BLACK);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.drawString("Booting Deskbuddy...", 10, 10, 2);
+  drawText(tft, "Booting Deskbuddy...", 10, 10, TEXT_BODY);
 
   touchSPI.begin(T_SCK, T_MISO, T_MOSI);
   pinMode(TOUCH_CS_PIN, OUTPUT);
@@ -54,10 +54,10 @@ void setup() {
   ts.begin(touchSPI);
   ts.setRotation(ROT);
 
-  tft.drawString("Connecting WiFi...", 10, 34, 2);
+  drawText(tft, "Connecting WiFi...", 10, 34, TEXT_BODY);
   connectWiFiAtBoot();
 
-  tft.drawString("Syncing time...", 10, 58, 2);
+  drawText(tft, "Syncing time...", 10, 58, TEXT_BODY);
   configTzTime(timezonePosixByKey(timezoneKey),
                "pool.ntp.org", "time.google.com", "time.cloudflare.com");
   waitForNtpTime();

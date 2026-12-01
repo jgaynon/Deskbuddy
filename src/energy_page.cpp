@@ -64,12 +64,10 @@ int cheapestWindow(const AgileStatus& s, int from, float& average) {
 void drawMessageCard(TFT_eSprite& spr, int w, int h, const char* label, const String& big, const String& detail) {
   spr.setTextDatum(TL_DATUM);
   spr.setTextColor(COL_DIM, COL_PANEL);
-  spr.drawString(label, 10, 8, 2);
-  spr.setTextColor(COL_TEXT, COL_PANEL);
-  spr.drawString(big, 10, 28, 4);
+  drawText(spr, label, 10, 8, TEXT_BODY);
+  drawBigValue(spr, big, 10, 28, w - 20, COL_TEXT);
   spr.setTextColor(COL_ACCENT, COL_PANEL);
-  spr.drawString(detail, 10, h - 16, 1);
-  (void)w;
+  drawText(spr, fitText(spr, detail, TEXT_CAPTION, w - 20), 10, h - 16, TEXT_CAPTION);
 }
 
 // Top card: the price now (big), until when, and the next price.
@@ -88,25 +86,25 @@ void drawNowCard(bool capture) {
     const AgileSlot& cur = data.slots[idx];
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString("Now, until " + timeOfDay(cur.start + 1800), 10, 6, 1);
+    drawText(sprSmall, "Now, until " + timeOfDay(cur.start + 1800), 10, 6, TEXT_CAPTION);
     sprSmall.setTextColor(agilePriceColor(cur.price), COL_PANEL);
     String big = agilePriceText(cur.price);
-    if (sprSmall.textWidth(big, 6) <= 140) sprSmall.drawString(big, 8, 18, 6);
-    else sprSmall.drawString(big, 10, 28, 4);
+    if (measureText(sprSmall, big, TEXT_DISPLAY) <= 140) drawText(sprSmall, big, 8, 18, TEXT_DISPLAY);
+    else drawText(sprSmall, big, 10, 28, TEXT_VALUE);
 
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    sprSmall.drawString("Next", w - 10, 6, 1);
+    drawText(sprSmall, "Next", w - 10, 6, TEXT_CAPTION);
     if (idx + 1 < data.count && data.slots[idx + 1].start == cur.start + 1800) {
       float next = data.slots[idx + 1].price;
       sprSmall.setTextColor(agilePriceColor(next), COL_PANEL);
-      sprSmall.drawString(agilePriceText(next), w - 10, 20, 4);
+      drawText(sprSmall, agilePriceText(next), w - 10, 20, TEXT_VALUE);
       float diff = next - cur.price;
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      sprSmall.drawString(String(diff >= 0 ? "+" : "") + String(diff, 1) + "p", w - 10, 50, 1);
+      drawText(sprSmall, String(diff >= 0 ? "+" : "") + String(diff, 1) + "p", w - 10, 50, TEXT_CAPTION);
     } else {
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      sprSmall.drawString("--", w - 10, 20, 4);
+      drawText(sprSmall, "--", w - 10, 20, TEXT_VALUE);
     }
     sprSmall.setTextDatum(TL_DATUM);
   }
@@ -128,8 +126,8 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   if (!data.configured || !data.hasData || idx < 0) {
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_DIM, COL_PANEL);
-    spr.drawString("Prices", 10, Y(8), 2);
-    spr.drawString(data.configured ? "Waiting for prices" : "Octopus Agile is off", 10, Y(40), 2);
+    drawText(spr, "Prices", 10, Y(8), TEXT_BODY);
+    drawText(spr, data.configured ? "Waiting for prices" : "Octopus Agile is off", 10, Y(40), TEXT_BODY);
     return;
   }
 
@@ -138,21 +136,21 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   int cheap = cheapestWindow(data, idx, average);
   spr.setTextDatum(TL_DATUM);
   spr.setTextColor(COL_DIM, COL_PANEL);
-  spr.drawString("Cheapest 2 hours", 10, Y(6), 1);
+  drawText(spr, "Cheapest 2 hours", 10, Y(6), TEXT_CAPTION);
   spr.setTextDatum(TR_DATUM);
-  spr.drawString("Average", w - 10, Y(6), 1);
+  drawText(spr, "Average", w - 10, Y(6), TEXT_CAPTION);
   if (cheap >= 0) {
     String window = timeOfDay(data.slots[cheap].start) + " - " + timeOfDay(data.slots[cheap].start + CHEAP_SLOTS * 1800);
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_TEXT, COL_PANEL);
-    spr.drawString(window, 10, Y(17), 2);
+    drawText(spr, window, 10, Y(17), TEXT_BODY);
     spr.setTextDatum(TR_DATUM);
     spr.setTextColor(agilePriceColor(average), COL_PANEL);
-    spr.drawString(agilePriceText(average), w - 10, Y(17), 2);
+    drawText(spr, agilePriceText(average), w - 10, Y(17), TEXT_BODY);
   } else {
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_DIM, COL_PANEL);
-    spr.drawString("Not enough prices yet", 10, Y(17), 2);
+    drawText(spr, "Not enough prices yet", 10, Y(17), TEXT_BODY);
   }
 
   // Bars from now to the last published price.
@@ -169,8 +167,8 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
 
   spr.setTextDatum(TR_DATUM);
   spr.setTextColor(COL_DIM, COL_PANEL);
-  spr.drawString(String((int)hi) + "p", plotX - 4, Y(plotY), 1);
-  spr.drawString(String((int)lo) + "p", plotX - 4, Y(plotY + plotH - 8), 1);
+  drawText(spr, String((int)hi) + "p", plotX - 4, Y(plotY), TEXT_CAPTION);
+  drawText(spr, String((int)lo) + "p", plotX - 4, Y(plotY + plotH - 8), TEXT_CAPTION);
   if (lo < 0) {
     int zeroY = plotValueY(0, lo, hi, Y(plotY), plotH);
     spr.drawFastHLine(plotX, zeroY, plotW, COL_STROKE);
@@ -207,10 +205,10 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
     if (tmLocal.tm_min != 0 || tmLocal.tm_hour % stepHours != 0) continue;
     int lx = plotX + (int)(i * slotW);
     String label = hourLabel(t, roomy);
-    int half = spr.textWidth(label, 1) / 2;
+    int half = measureText(spr, label, TEXT_CAPTION) / 2;
     if (lx - half < 4 || lx + half > w - 4) continue;
     spr.drawFastVLine(lx, Y(plotY + plotH + 5), 2, COL_DIM);
-    spr.drawString(label, lx, Y(plotY + plotH + 8), 1);
+    drawText(spr, label, lx, Y(plotY + plotH + 8), TEXT_CAPTION);
   }
   spr.setTextDatum(TL_DATUM);
 }
@@ -224,17 +222,17 @@ void drawCarbonCard() {
   int idx = carbonSlotAt(carbonData, now);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  sprSmall.drawString("Grid", 10, 11, 1);
+  drawText(sprSmall, "Grid", 10, 11, TEXT_CAPTION);
   if (idx < 0) {
-    sprSmall.drawString(carbonData.problem[0] ? carbonData.problem : "Loading carbon forecast", 40, 11, 1);
+    drawText(sprSmall, carbonData.problem[0] ? carbonData.problem : "Loading carbon forecast", 40, 11, TEXT_CAPTION);
   } else {
     const CarbonSlot& cur = carbonData.slots[idx];
     uint16_t color = carbonIndexColor(cur.index);
     String value = String(cur.forecast) + "g";
     sprSmall.setTextColor(color, COL_PANEL);
-    sprSmall.drawString(value, 38, 7, 2);
-    int x = 38 + sprSmall.textWidth(value, 2) + 6;
-    sprSmall.drawString(carbonIndexName(cur.index), x, 11, 1);
+    drawText(sprSmall, value, 38, 7, TEXT_BODY);
+    int x = 38 + measureText(sprSmall, value, TEXT_BODY) + 6;
+    drawText(sprSmall, carbonIndexName(cur.index), x, 11, TEXT_CAPTION);
 
     // The greenest run of four half hours (two hours) from now on.
     int best = -1;
@@ -250,7 +248,7 @@ void drawCarbonCard() {
     if (best >= 0) {
       sprSmall.setTextDatum(TR_DATUM);
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      sprSmall.drawString("Greenest " + timeOfDay(carbonData.slots[best].start), w - 10, 11, 1);
+      drawText(sprSmall, "Greenest " + timeOfDay(carbonData.slots[best].start), w - 10, 11, TEXT_CAPTION);
       sprSmall.setTextDatum(TL_DATUM);
     }
   }

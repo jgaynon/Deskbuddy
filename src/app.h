@@ -32,6 +32,7 @@
 #include "graph.h"
 #include "fetcher.h"
 #include "moon.h"
+#include "ui_fonts.h"
 #include "display.h"
 #include "widgets.h"
 #include "pages.h"
