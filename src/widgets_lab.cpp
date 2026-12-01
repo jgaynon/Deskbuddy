@@ -144,7 +144,7 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
     // percentage, the layer as a column on the right, and a progress bar.
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    drawText(sprSmall, "N " + nozzle + "  B " + bed, w - 10, 11, TEXT_CAPTION);
+    drawText(sprSmall, "N " + nozzle + "  B " + bed, w - 10, 13, TEXT_CAPTION);
     int layersW = 0;
     if (layers.length()) {
       layersW = max(measureText(sprSmall, layers, TEXT_BODY), measureText(sprSmall, "Layer", TEXT_CAPTION));
@@ -158,9 +158,10 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
     if (measureText(sprSmall, detail, TEXT_BODY) > textW && detail.endsWith(" left")) detail.remove(detail.length() - 5);
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(COL_TEXT, COL_PANEL);
-    drawText(sprSmall, fitText(sprSmall, detail, TEXT_BODY, textW), textX, 26, TEXT_BODY);
+    // Its two lines share baselines with "Layer" and the layer count.
+    drawText(sprSmall, fitText(sprSmall, detail, TEXT_BODY, textW), textX, 21, TEXT_BODY);
     sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
-    drawText(sprSmall, fitText(sprSmall, detail2, TEXT_CAPTION, textW), textX, 45, TEXT_CAPTION);
+    drawText(sprSmall, fitText(sprSmall, detail2, TEXT_CAPTION, textW), textX, 44, TEXT_CAPTION);
     drawUsageBar(sprSmall, 10, 59, w - 20, 5, progress, COL_ACCENT);
   } else if (online) {
     // Idle, done or failed: nozzle and bed temperatures as two columns.
@@ -374,7 +375,7 @@ void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
     drawText(sprSmall, names[i], 10, rowY, TEXT_BODY);
     if (!isnan(temps[i])) {
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      drawText(sprSmall, formatDisplayTemp(temps[i]), 10 + measureText(sprSmall, names[i], TEXT_BODY) + 5, rowY + 5, TEXT_CAPTION);
+      drawText(sprSmall, formatDisplayTemp(temps[i]), 10 + measureText(sprSmall, names[i], TEXT_BODY) + 5, rowY + 6, TEXT_CAPTION);
     }
     sprSmall.setTextDatum(TR_DATUM);
     sprSmall.setTextColor(color, COL_PANEL);

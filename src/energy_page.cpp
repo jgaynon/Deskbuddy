@@ -101,7 +101,7 @@ void drawNowCard(bool capture) {
       drawText(sprSmall, agilePriceText(next), w - 10, 20, TEXT_VALUE);
       float diff = next - cur.price;
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      drawText(sprSmall, String(diff >= 0 ? "+" : "") + String(diff, 1) + "p", w - 10, 50, TEXT_CAPTION);
+      drawText(sprSmall, String(diff >= 0 ? "+" : "") + String(diff, 1) + "p", w - 10, 47, TEXT_CAPTION);  // on the price's baseline
     } else {
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
       drawText(sprSmall, "--", w - 10, 20, TEXT_VALUE);
@@ -222,9 +222,9 @@ void drawCarbonCard() {
   int idx = carbonSlotAt(carbonData, now);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Grid", 10, 11, TEXT_CAPTION);
+  drawText(sprSmall, "Grid", 10, 13, TEXT_CAPTION);
   if (idx < 0) {
-    drawText(sprSmall, carbonData.problem[0] ? carbonData.problem : "Loading carbon forecast", 40, 11, TEXT_CAPTION);
+    drawText(sprSmall, carbonData.problem[0] ? carbonData.problem : "Loading carbon forecast", 40, 13, TEXT_CAPTION);
   } else {
     const CarbonSlot& cur = carbonData.slots[idx];
     uint16_t color = carbonIndexColor(cur.index);
@@ -232,7 +232,7 @@ void drawCarbonCard() {
     sprSmall.setTextColor(color, COL_PANEL);
     drawText(sprSmall, value, 38, 7, TEXT_BODY);
     int x = 38 + measureText(sprSmall, value, TEXT_BODY) + 6;
-    drawText(sprSmall, carbonIndexName(cur.index), x, 11, TEXT_CAPTION);
+    drawText(sprSmall, carbonIndexName(cur.index), x, 13, TEXT_CAPTION);
 
     // The greenest run of four half hours (two hours) from now on.
     int best = -1;
@@ -248,7 +248,7 @@ void drawCarbonCard() {
     if (best >= 0) {
       sprSmall.setTextDatum(TR_DATUM);
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      drawText(sprSmall, "Greenest " + timeOfDay(carbonData.slots[best].start), w - 10, 11, TEXT_CAPTION);
+      drawText(sprSmall, "Greenest " + timeOfDay(carbonData.slots[best].start), w - 10, 13, TEXT_CAPTION);
       sprSmall.setTextDatum(TL_DATUM);
     }
   }

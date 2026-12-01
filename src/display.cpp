@@ -127,6 +127,8 @@ namespace {
 // The compact clock sits right of the title, left of the sleep button.
 const int TOPBAR_CLOCK_RIGHT = SCREEN_W - 37;
 const int TOPBAR_CLOCK_GAP = 8;  // between the title and the clock
+const int TOPBAR_TITLE_X = 8;    // the cards' left edge
+const int TOPBAR_BASELINE = 26;  // title and clock
 int topBarTitleRight = 0;     // where the title text ends
 int topBarClockLeft = 0;      // left edge of the clock last drawn (0 = none)
 uint32_t topBarClockHash = 0;
@@ -142,10 +144,12 @@ void drawTopBar(const String& title) {
   // Large (font 4) when it still leaves room for the compact clock.
   int clockW = max(measureText(*gfx, use12HourClock() ? "00:00 AM" : "00:00", TEXT_BODY),
                    measureText(*gfx, use12HourClock() ? "00:00 PM" : "00:00", TEXT_BODY));
-  int font = 10 + measureText(*gfx, title, TEXT_VALUE) + TOPBAR_CLOCK_GAP + clockW <= TOPBAR_CLOCK_RIGHT ? 4 : 2;
-  String shown = fitText(*gfx, title, font, TOPBAR_CLOCK_RIGHT - 10);
-  drawText(*gfx, shown, 10, font == 4 ? 7 : 12, font);
-  topBarTitleRight = 10 + measureText(*gfx, shown, font);
+  uint8_t font = TOPBAR_TITLE_X + measureText(*gfx, title, TEXT_VALUE) + TOPBAR_CLOCK_GAP + clockW <= TOPBAR_CLOCK_RIGHT
+                     ? TEXT_VALUE : TEXT_BODY;
+  String shown = fitText(*gfx, title, font, TOPBAR_CLOCK_RIGHT - TOPBAR_TITLE_X);
+  // Both sizes sit on the same baseline as the clock (TOPBAR_BASELINE).
+  drawText(*gfx, shown, TOPBAR_TITLE_X, font == TEXT_VALUE ? TOPBAR_BASELINE - 19 : TOPBAR_BASELINE - 13, font);
+  topBarTitleRight = TOPBAR_TITLE_X + measureText(*gfx, shown, font);
   topBarClockLeft = 0;
   topBarClockHash = 0;
 
@@ -185,7 +189,7 @@ void updateTopBarClock(bool show) {
   if (!text.length()) return;
   gfx->setTextDatum(TR_DATUM);
   gfx->setTextColor(COL_DIM, COL_BG);
-  drawText(*gfx, text, TOPBAR_CLOCK_RIGHT, 12, TEXT_BODY);
+  drawText(*gfx, text, TOPBAR_CLOCK_RIGHT, TOPBAR_BASELINE - 13, TEXT_BODY);
   gfx->setTextDatum(TL_DATUM);
 }
 

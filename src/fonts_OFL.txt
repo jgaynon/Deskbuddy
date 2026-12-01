@@ -1,11 +1,12 @@
-The anti-aliased fonts in src/ui_fonts.cpp are generated from Lato 2.015.
+The anti-aliased fonts in src/ui_fonts.cpp are generated from Chakra Petch
+(tools/fonts/, from github.com/google/fonts) by tools/make_fonts.py.
 
-Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/)
-with Reserved Font Name "Lato".
+Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://openfontlicense.org
+http://scripts.sil.org/OFL
+
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

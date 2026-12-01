@@ -78,10 +78,10 @@ void drawClockWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   const int iconX = w - 10 - timesW - 13;  // icon centre
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(COL_ACCENT, COL_PANEL);
-  drawText(sprSmall, sr, w - 10, 15, TEXT_BODY);
-  drawText(sprSmall, ss, w - 10, 43, TEXT_BODY);
-  drawCleanSunIcon(sprSmall, iconX, 22, COL_ACCENT);
-  drawMoonIcon(sprSmall, iconX, 50, COL_ACCENT);
+  drawText(sprSmall, sr, w - 10, 17, TEXT_BODY);  // baseline 30, like the time
+  drawText(sprSmall, ss, w - 10, 45, TEXT_BODY);  // baseline 58, like the date
+  drawCleanSunIcon(sprSmall, iconX, 25, COL_ACCENT);
+  drawMoonIcon(sprSmall, iconX, 53, COL_ACCENT);
 
   // The time, with AM/PM in the small size. Without seconds if it would run
   // into the icons.

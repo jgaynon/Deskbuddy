@@ -434,7 +434,7 @@ Prices are coloured: blue when Octopus pays you to use electricity, then green u
 
 ### Fonts
 
-The screen uses anti-aliased fonts made from Lato (SIL Open Font License 1.1, see `src/fonts_OFL.txt`) in four sizes: 12 px for small labels, 15 px for most text, 24 px for big values and page titles, and 46 px for the Energy price. They are stored in flash as `src/ui_fonts.cpp`, which `tools/make_fonts.py` generates (it needs Python with Pillow, and Lato installed in Windows; edit the sizes or the characters at the top of the script). `User_Setup.h` must keep `#define SMOOTH_FONT`.
+The screen uses anti-aliased fonts made from Chakra Petch (SIL Open Font License 1.1, see `src/fonts_OFL.txt`) in four sizes: 12 px for small labels, 15 px for most text, 24 px for big values and page titles, and 46 px for the Energy price. They are stored in flash as `src/ui_fonts.cpp`, which `tools/make_fonts.py` generates from the TrueType files in `tools/fonts/` (it needs Python with Pillow; edit the sizes or the characters at the top of the script, or point it at another font). `User_Setup.h` must keep `#define SMOOTH_FONT`.
 
 ## Final Notes
 
