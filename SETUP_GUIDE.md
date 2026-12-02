@@ -316,6 +316,7 @@ While it runs with `--watch`, the same script also sends your PC's CPU and GPU l
 While the script runs with `--watch`, it also sends what this PC is playing, Spotify first (any app that shows in the Windows volume flyout's media controls works, such as browsers and Media Player). A **Music** button appears in the nav bar while something is playing. The page shows the album art, title, artist and album, a progress bar (when the app reports the length), and previous / play-pause / next buttons, which Deskbuddy hands back to the script within a few seconds.
 
 - It reads the Windows media session through Windows PowerShell, so nothing needs installing, but it only sees playback on this PC: Spotify playing on your phone won't show
+- Spotify sometimes drops out of the Windows media controls while it keeps playing (after running for a long time or after a sleep). The script then reads the track from Spotify's window title and sends the buttons straight to Spotify's window, so it still works, but without album art, album or progress. Restarting Spotify brings them back
 - Song titles are shown in plain letters (accents are dropped; other scripts show as ?), as the display font has no others
 - Turn it off with `--no-media`. The device side is `POST /api/media` (JSON) and `POST /api/media/art` (80x80 RGB565)
 

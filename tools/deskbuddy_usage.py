@@ -607,6 +607,37 @@ $ManagerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionM
 $PropsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]
 $StreamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType]
 $asStreamForRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [Type[]]@([Windows.Storage.Streams.IInputStream]))
+# Spotify sometimes drops out of the Windows media sessions while it keeps
+# playing (after a long run or a sleep). Its main window still shows
+# "Artist - Title" while playing ("Spotify Premium"/"Spotify Free" when paused)
+# and still obeys play/pause/next/previous sent to it as WM_APPCOMMAND.
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class SpotifyWindow {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static IntPtr Find(int[] pids) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (Array.IndexOf(pids, (int)pid) < 0 || GetWindowTextLength(h) == 0) return true;
+      var c = new StringBuilder(64); GetClassName(h, c, 64);
+      if (c.ToString() != "Chrome_WidgetWin_1") return true;
+      found = h; return false;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+  public static void Command(IntPtr h, int cmd) { SendMessage(h, 0x319, h, (IntPtr)(cmd << 16)); }
+}
+'@
+$AppCommands = @{ toggle = 14; next = 11; prev = 12 }
+$spotTrack = $null   # the last track seen in Spotify's window title
 $mgr = Await ($ManagerType::RequestAsync()) ($ManagerType)
 $cmdFile = '__CMD_FILE__'
 $parentPid = __PARENT_PID__
@@ -622,7 +653,20 @@ while ($true) {
   }
   try {
     $s = @($mgr.GetSessions()) | Where-Object { $_.SourceAppUserModelId -like '*Spotify*' } | Select-Object -First 1
-    if (-not $s) { $s = $mgr.GetCurrentSession() }
+    $sw = [IntPtr]::Zero; $dash = -1
+    if (-not $s) {
+      $spotPids = [int[]]@(Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+      if ($spotPids.Count) { $sw = [SpotifyWindow]::Find($spotPids) }
+      if ($sw -ne [IntPtr]::Zero) {
+        $winTitle = [SpotifyWindow]::Title($sw)
+        $dash = $winTitle.IndexOf(' - ')
+        if ($dash -gt 0) { $spotTrack = @{ artist = $winTitle.Substring(0, $dash); title = $winTitle.Substring($dash + 3) } }
+      } else { $spotTrack = $null }
+      $cur = $mgr.GetCurrentSession()
+      # The window when Spotify plays, or when it is paused and nothing else plays.
+      $useWindow = $spotTrack -and ($dash -gt 0 -or -not $cur -or $cur.GetPlaybackInfo().PlaybackStatus -ne 'Playing')
+      if (-not $useWindow) { $sw = [IntPtr]::Zero; $s = $cur }
+    }
     if (Test-Path $cmdFile) {
       $c = (Get-Content $cmdFile -Raw).Trim(); Remove-Item $cmdFile -Force
       if ($s) {
@@ -631,13 +675,20 @@ while ($true) {
           'next'   { $null = Await ($s.TrySkipNextAsync()) ([bool]) }
           'prev'   { $null = Await ($s.TrySkipPreviousAsync()) ([bool]) }
         }
+      } elseif ($sw -ne [IntPtr]::Zero -and $AppCommands.ContainsKey($c)) {
+        [SpotifyWindow]::Command($sw, $AppCommands[$c])
       }
       $nextRead = [DateTime]::UtcNow.AddMilliseconds(250)  # read the result as soon as the player has reacted
     }
     if ([DateTime]::UtcNow -lt $nextRead) { Start-Sleep -Milliseconds 200; continue }
     $nextRead = [DateTime]::UtcNow.AddSeconds(1)
     $o = [ordered]@{ app = ''; title = '' }
-    if ($s) {
+    if ($sw -ne [IntPtr]::Zero) {
+      # No length, position or art from a window title.
+      $o = [ordered]@{ app = 'Spotify (window)'; title = $spotTrack.title; artist = $spotTrack.artist; album = ''
+                       playing = ($dash -gt 0); pos = 0; dur = 0 }
+      $lastKey = ''  # fetch the art once Spotify's media session is back
+    } elseif ($s) {
       $p = Await ($s.TryGetMediaPropertiesAsync()) ($PropsType)
       $tl = $s.GetTimelineProperties(); $pb = $s.GetPlaybackInfo()
       $playing = $pb.PlaybackStatus -eq 'Playing'

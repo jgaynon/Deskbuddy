@@ -131,10 +131,10 @@ void drawProgress() {
   uint32_t pos = positionNow();
   float pct = media.durSec ? 100.0f * pos / media.durSec : -1;
   drawUsageBarOn(*gfx, x, BAR_Y, w, CARD_BAR_H, pct, COL_ACCENT);
-  gfx->setTextColor(COL_DIM, COL_PANEL);
-  gfx->setTextDatum(TL_DATUM);
-  drawText(*gfx, minSec(pos), x, BAR_Y + 8, TEXT_CAPTION);
-  if (media.durSec) {
+  if (media.durSec) {  // no length (Spotify read from its window title): no times either
+    gfx->setTextColor(COL_DIM, COL_PANEL);
+    gfx->setTextDatum(TL_DATUM);
+    drawText(*gfx, minSec(pos), x, BAR_Y + 8, TEXT_CAPTION);
     gfx->setTextDatum(TR_DATUM);
     drawText(*gfx, minSec(media.durSec), x + w, BAR_Y + 8, TEXT_CAPTION);
     gfx->setTextDatum(TL_DATUM);
