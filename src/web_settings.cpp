@@ -347,6 +347,13 @@ void handleRoot() {
     page.print("<div class='timer-slot'><div class='timer-slot-head'>Slot " + String(i + 1) + "</div><div class='timer-slot-input'><input type='number' min='1' max='180' name='timer" + String(i) + "' value='" + String(timerPresetMin[i]) + "'><span class='timer-unit'>min</span></div></div>");
   }
   page.print("</div>");
+  page.print("<div style='margin-top:14px;'><span class='settings-title'>Screensaver</span><select name='ssMin'>");
+  const int ssChoices[] = {0, 2, 5, 10, 30};
+  for (int m : ssChoices) {
+    page.printf("<option value='%d'%s>%s</option>", m, screensaverMin == m ? " selected" : "",
+                m == 0 ? "Off" : (String("Digital rain after ") + m + " min").c_str());
+  }
+  page.print("</select><div class='muted' style='margin-top:8px;'>Starts after that long without a touch; tap to go back. Auto sleep still dims and turns the screen off.</div></div>");
   page.print("<div style='margin-top:14px;'><span class='settings-title'>Burn-in protection</span><label class='check'><input type='checkbox' name='pxShift' value='1'" + String(pixelShiftEnabled ? " checked" : "") + ">Move the picture by up to 2 pixels every few minutes</label></div>");
   page.print("<div style='margin-top:14px;'><span class='settings-title'>Alert behavior</span><label class='check'><input type='checkbox' name='flashMode' value='1'" + String(flashMode ? " checked" : "") + ">Flash screen when timer ends</label></div></div>");
   page.print("<div class='settings-block'><span class='settings-title'>Location</span><div class='settings-desc'>Used for weather data and sun times.</div><div class='grid-3'>");
@@ -482,6 +489,7 @@ void handleSave() {
   bool newFlashMode = server.hasArg("flashMode");
   bgPattern = constrain((int)server.arg("bgPat").toInt(), (int)BG_PLAIN, (int)BG_SCANLINES);
   pixelShiftEnabled = server.hasArg("pxShift");
+  screensaverMin = constrain((int)server.arg("ssMin").toInt(), 0, 120);
 
   bool locationChanged =
     (fabsf(newLat - LAT) > 0.0001f) ||
@@ -580,6 +588,7 @@ void handleSave() {
   prefs.putInt("rotSec", screenRotateSec);
   prefs.putUChar("bgPat", bgPattern);
   prefs.putBool("pxShift", pixelShiftEnabled);
+  prefs.putInt("ssMin", screensaverMin);
   for (int i = 0; i < SCREEN_COUNT; i++) saveScreen(i);
   saveIntegrations(cfg);
   for (int i = 0; i < 6; i++) {

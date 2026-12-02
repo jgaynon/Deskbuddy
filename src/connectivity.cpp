@@ -250,6 +250,7 @@ void runSetupPortalNow() {
 }
 
 void onWiFiConnected() {
+  logEvent(EV_OK, "WiFi connected, %s", WiFi.localIP().toString().c_str());
   if (!prefs.getBool("wifiSaved", false)) prefs.putBool("wifiSaved", true);
   startNetworkServices();
   requestFetchAll();
@@ -277,6 +278,7 @@ void updateWiFiConnectionState() {
   }
 
   if (!connected && wifiWasConnected) {
+    logEvent(EV_WARN, "WiFi lost");
     wifiWasConnected = false;
     lastWifiRetryMs = millis();
     pageDirty = true;

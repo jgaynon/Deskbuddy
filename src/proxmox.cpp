@@ -48,6 +48,7 @@ void appendHistory(uint8_t cpu, uint8_t mem);
 void storeProblem(const char* text) {
   appendHistory(255, 255);
   lockData();
+  if (status.ok) logEvent(EV_WARN, "Proxmox offline: %s", text);
   status.ok = false;
   strlcpy(status.problem, text, sizeof(status.problem));
   unlockData();
@@ -258,6 +259,7 @@ void ensureProxmox() {
   next.ok = true;
   next.hasData = true;
   lockData();
+  if (!status.ok && status.hasData) logEvent(EV_OK, "Proxmox back online");
   status = next;
   unlockData();
   dataDirty = true;

@@ -108,9 +108,11 @@ enum Page {
   PAGE_HOME = 0,  // the widget screens
   PAGE_NOTES = 1,
   PAGE_STATUS = 2,
-  PAGE_ENERGY = 3  // only in the nav bar when Octopus Agile is set up
+  PAGE_ENERGY = 3,  // only in the nav bar when Octopus Agile is set up
+  PAGE_LOG = 4,     // the event log: Status tapped again (shares its nav button)
+  PAGE_MUSIC = 5    // now playing: in the nav bar while the PC reports something playing
 };
-constexpr int NAV_MAX_BUTTONS = 4;
+constexpr int NAV_MAX_BUTTONS = 5;
 
 enum HomeWidgetType {
   HOME_WIDGET_NONE = 0,

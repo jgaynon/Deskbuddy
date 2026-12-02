@@ -63,6 +63,7 @@ void requestPushAll() {
 void noteStateChange(const char* state, const char* job) {
   if (strcmp(state, lastState) == 0) return;
   if (printerJobActive(state)) {
+    if (!printerJobActive(lastState) && lastState[0]) logEvent(EV_INFO, "Print started: %s", job[0] ? job : "3D printer");
     sawActiveJob = true;
   } else if (sawActiveJob && (strcmp(state, "FINISH") == 0 || strcmp(state, "FAILED") == 0)) {
     // Only after we saw the job running, so a print that finished before

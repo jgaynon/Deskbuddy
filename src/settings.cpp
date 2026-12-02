@@ -459,6 +459,7 @@ void loadStoredSettings() {
   graphCells       = prefs.getUInt("graphs", 0);
   bgPattern        = constrain(prefs.getUChar("bgPat", BG_PLAIN), BG_PLAIN, BG_SCANLINES);
   pixelShiftEnabled = prefs.getBool("pxShift", true);
+  screensaverMin   = prefs.getInt("ssMin", 0);
   loadScreens();
   loadIntegrations();
 

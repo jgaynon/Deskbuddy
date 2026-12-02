@@ -7,6 +7,7 @@ void setBacklight(int value) {
 }
 
 void wakeDisplay(bool clearManualMode) {
+  screensaverStop();
   sleepDimmed = false;
   sleepOff = false;
   if (clearManualMode) manualDimMode = false;

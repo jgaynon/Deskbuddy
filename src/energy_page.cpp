@@ -233,6 +233,7 @@ void drawCarbonCard() {
     drawText(sprSmall, value, 38, 7, TEXT_BODY);
     int x = 38 + measureText(sprSmall, value, TEXT_BODY) + 6;
     drawText(sprSmall, carbonIndexName(cur.index), x, 13, TEXT_CAPTION);
+    const int leftEnd = x + measureText(sprSmall, carbonIndexName(cur.index), TEXT_CAPTION) + 8;
 
     // The greenest run of four half hours (two hours) from now on.
     int best = -1;
@@ -248,7 +249,11 @@ void drawCarbonCard() {
     if (best >= 0) {
       sprSmall.setTextDatum(TR_DATUM);
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
-      drawText(sprSmall, "Greenest " + timeOfDay(carbonData.slots[best].start), w - 10, 13, TEXT_CAPTION);
+      // "Greenest 4:00 AM", or just the time when a long index name ("Moderate") leaves no room.
+      String when = timeOfDay(carbonData.slots[best].start);
+      String text = "Greenest " + when;
+      if (w - 10 - measureText(sprSmall, text, TEXT_CAPTION) < leftEnd) text = when;
+      drawText(sprSmall, text, w - 10, 13, TEXT_CAPTION);
       sprSmall.setTextDatum(TL_DATUM);
     }
   }

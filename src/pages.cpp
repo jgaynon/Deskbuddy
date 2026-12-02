@@ -307,7 +307,7 @@ void updateStatusDynamic() {
   String up = uptimeText();
   String upCombined = up + "|" + lastSyncText();
   if (textHash(upCombined) != lastUptimeText) {
-    drawStatusCard(8, PAGE_ROW3_Y, 108, "Uptime", up, "", COL_TEXT, lastSyncText(), COL_DIM);
+    drawStatusCard(8, PAGE_ROW3_Y, 108, "Uptime", up, "", COL_TEXT, "Event log >", COL_ACCENT);
     if (!spriteAllocFailed) lastUptimeText = textHash(upCombined);  // else try again next time
     spriteAllocFailed = false;
   }
@@ -327,6 +327,8 @@ void drawCurrentPageFull() {
     case PAGE_NOTES:   drawNotesPageFull(); break;
     case PAGE_STATUS:  drawStatusPageFull(); break;
     case PAGE_ENERGY:  drawEnergyPageFull(); break;
+    case PAGE_LOG:     drawLogPageFull(); break;
+    case PAGE_MUSIC:   drawMusicPageFull(); break;
   }
 
   if (focusMenuOpen && currentPage == PAGE_HOME) drawFocusMenuOverlay(true);
@@ -356,6 +358,8 @@ void updateCurrentPageDynamic() {
     case PAGE_NOTES:   updateNotesDynamic(); break;
     case PAGE_STATUS:  updateStatusDynamic(); break;
     case PAGE_ENERGY:  updateEnergyDynamic(); break;
+    case PAGE_LOG:     updateLogDynamic(); break;
+    case PAGE_MUSIC:   updateMusicDynamic(); break;
   }
 }
 
@@ -474,6 +478,12 @@ bool handleStatusTouch(int x, int y) {
     return true;
   }
 
+  if (x >= 8 && x < 116 && y >= PAGE_ROW3_Y && y < PAGE_ROW3_Y + PAGE_WIDGET_H) {  // Uptime card
+    currentPage = PAGE_LOG;
+    pageDirty = true;
+    return true;
+  }
+
   // IP card: when WiFi is on but not connected, tapping it opens the setup portal.
   if (x >= 8 && x < 232 && y >= PAGE_ROW2_Y && y < PAGE_ROW2_Y + PAGE_WIDGET_H) {
     if (wifiEnabled && WiFi.status() != WL_CONNECTED) {
@@ -488,14 +498,33 @@ bool handleStatusTouch(int x, int y) {
 // =========================================================
 // NAVIGATION
 // =========================================================
-// The nav bar: Home, Notes and Status, plus Energy when Octopus Agile is set up.
+// The nav bar: Home, Music while something is playing, Notes, Status, and
+// Energy when Octopus Agile is set up. The event log shares Status's button.
+namespace {
+int buildNav(Page* out) {
+  int n = 0;
+  out[n++] = PAGE_HOME;
+  if (mediaFresh() || currentPage == PAGE_MUSIC) out[n++] = PAGE_MUSIC;
+  out[n++] = PAGE_NOTES;
+  out[n++] = PAGE_STATUS;
+  if (agileConfigured()) out[n++] = PAGE_ENERGY;
+  return n;
+}
+}  // namespace
+
 int navPageCount() {
-  return agileConfigured() ? 4 : 3;
+  Page pages[NAV_MAX_BUTTONS];
+  return buildNav(pages);
 }
 
 Page navPageAt(int index) {
-  const Page pages[NAV_MAX_BUTTONS] = {PAGE_HOME, PAGE_NOTES, PAGE_STATUS, PAGE_ENERGY};
-  return pages[constrain(index, 0, navPageCount() - 1)];
+  Page pages[NAV_MAX_BUTTONS];
+  int n = buildNav(pages);
+  return pages[constrain(index, 0, n - 1)];
+}
+
+bool navPageActive(Page page) {
+  return currentPage == page || (page == PAGE_STATUS && currentPage == PAGE_LOG);
 }
 
 const char* navPageName(Page page) {
@@ -503,6 +532,7 @@ const char* navPageName(Page page) {
     case PAGE_HOME:   return "Home";
     case PAGE_NOTES:  return "Notes";
     case PAGE_STATUS: return "Status";
+    case PAGE_MUSIC:  return "Music";
     default:          return "Energy";
   }
 }
@@ -517,6 +547,9 @@ void handleNavTouch(int x, int y) {
   Page newPage = navPageAt(idx);
   if (newPage == PAGE_HOME && currentPage == PAGE_HOME) {
     nextScreen();  // Home again: next widget screen
+  } else if (newPage == PAGE_STATUS && (currentPage == PAGE_STATUS || currentPage == PAGE_LOG)) {
+    currentPage = currentPage == PAGE_STATUS ? PAGE_LOG : PAGE_STATUS;  // Status again: the event log
+    pageDirty = true;
   } else if (newPage != currentPage) {
     currentPage = newPage;
     lastScreenChangeMs = millis();

@@ -127,7 +127,7 @@ void updatePixelShift() {
   uint8_t next = step;
   if (!pixelShiftEnabled) {
     next = 0;
-  } else if (millis() - lastShiftMs >= PIXEL_SHIFT_MS && !focusMenuOpen && !alertDialogOpen) {
+  } else if (millis() - lastShiftMs >= PIXEL_SHIFT_MS && !focusMenuOpen && !alertDialogOpen && !screensaverActive) {
     lastShiftMs = millis();
     next = (step + 1) % 9;
   }
@@ -257,14 +257,18 @@ void drawNavBar() {
   // The current page is a pill tinted with the accent; the others are just labels.
   const uint16_t pill = tint(COL_ACCENT, COL_PANEL_ALT, 64);
   const int pillH = NAV_H - 18;
+  uint8_t labelSize = TEXT_BODY;  // the small size when one label wouldn't fit its button
+  for (int i = 0; i < count; i++) {
+    if (measureText(*gfx, navPageName(navPageAt(i)), TEXT_BODY) > btnW - 12) labelSize = TEXT_CAPTION;
+  }
   for (int i = 0; i < count; i++) {
     int bx = i * btnW;
     Page page = navPageAt(i);
-    bool active = currentPage == page;
+    bool active = navPageActive(page);
     if (active) gfx->fillRoundRect(bx + 5, y + 9, btnW - 10, pillH, pillH / 2, pill);
     gfx->setTextDatum(MC_DATUM);
     gfx->setTextColor(active ? COL_ACCENT : COL_DIM, active ? pill : COL_PANEL_ALT);
-    drawText(*gfx, navPageName(page), bx + btnW / 2, y + NAV_H / 2 + 1, TEXT_BODY);
+    drawText(*gfx, navPageName(page), bx + btnW / 2, y + NAV_H / 2 + 1, labelSize);
   }
 
   gfx->setTextDatum(TL_DATUM);

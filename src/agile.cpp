@@ -1,5 +1,5 @@
 // Octopus Agile prices: half-hourly unit rates for the next day or so, from
-//   https://api.octopus.energy/v1/products/<product>/electricity-tariffs/
+//   https://api.oegb-kraken.energy/v1/products/<product>/electricity-tariffs/  (moved from api.octopus.energy in 2026)
 //     E-1R-<product>-<region>/standard-unit-rates/
 // Tomorrow's prices are published around 4 pm. Runs in the fetch task.
 #include "app.h"
@@ -47,7 +47,7 @@ bool fetchPrices(const IntegrationConfig& cfg) {
   isoFromUtc(now + 48 * 3600, to, sizeof(to));
   char url[256];
   snprintf(url, sizeof(url),
-           "https://api.octopus.energy/v1/products/%s/electricity-tariffs/E-1R-%s-%c/standard-unit-rates/"
+           "https://api.oegb-kraken.energy/v1/products/%s/electricity-tariffs/E-1R-%s-%c/standard-unit-rates/"
            "?page_size=100&period_from=%s&period_to=%s",
            product, product, cfg.agileRegion[0], from, to);
 

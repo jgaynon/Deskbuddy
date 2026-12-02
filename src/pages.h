@@ -23,6 +23,7 @@ void handleNavTouch(int x, int y);
 int navPageCount();
 Page navPageAt(int index);
 const char* navPageName(Page page);
+bool navPageActive(Page page);  // the current page, or Status while the event log shows
 
 // energy_page.cpp
 void drawEnergyPageFull();

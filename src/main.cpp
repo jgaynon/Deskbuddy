@@ -34,6 +34,7 @@ void setup() {
   digitalWrite(AUX_POWER_PIN, HIGH);
 
   loadStoredSettings();
+  eventLogBegin();  // records why the device (re)started
   setBacklight(BL_FULL);
   lastInteractionMs = millis();
 
@@ -106,10 +107,16 @@ void loop() {
   updateScreenRotation();
   handleAutoSleep();
   updatePixelShift();
+  mediaHousekeeping();
 
   int tx = 0, ty = 0;
   if (touchNewPress(tx, ty)) {
     lastInteractionMs = millis();
+
+    if (screensaverActive) {  // a tap only ends the screensaver
+      wakeDisplay();
+      return;
+    }
 
     if (sleepOff) {
       if (manualDimMode) {
@@ -135,16 +142,24 @@ void loop() {
         if (!manualDimMode) {
           wakeDisplay();
         } else {
-          if (!handleHomeTouch(tx, ty) && !handleStatusTouch(tx, ty)) {
+          if (!handleHomeTouch(tx, ty) && !handleStatusTouch(tx, ty) && !handleLogTouch(tx, ty) &&
+              !handleMusicTouch(tx, ty)) {
             handleNavTouch(tx, ty);
           }
         }
       } else {
-        if (!handleHomeTouch(tx, ty) && !handleStatusTouch(tx, ty)) {
+        if (!handleHomeTouch(tx, ty) && !handleStatusTouch(tx, ty) && !handleLogTouch(tx, ty) &&
+            !handleMusicTouch(tx, ty)) {
           handleNavTouch(tx, ty);
         }
       }
     }
+  }
+
+  maybeStartScreensaver();
+  if (screensaverActive) {
+    screensaverFrame();
+    return;  // the page stays hidden; it's redrawn when the screensaver ends
   }
 
   if (pageDirty || lastDrawnPage != currentPage) {

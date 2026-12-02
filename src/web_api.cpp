@@ -106,6 +106,7 @@ void handleUpdateDone() {
     return;
   }
 
+  logEvent(EV_OK, "Firmware update installed");
   server.send(200, "text/plain", "Update installed. Deskbuddy is restarting...");
   drawUpdateProgress(100, "Done. Restarting...");
   delay(1000);
@@ -440,7 +441,7 @@ void sendSpriteAsBmp(TFT_eSprite& spr) {
 
 // GET /api/screen: the whole screen as a BMP. The display can't be read back,
 // so the page is drawn again, a strip at a time, into a small sprite.
-// Optional: page=home|notes|status|energy, screen=1..N, overlay=timer|alert|boot.
+// Optional: page=home|notes|status|energy|log|music, screen=1..N, overlay=timer|alert|boot|rain.
 void handleScreenshot() {
   const int STRIP_H = 32;
   Page savedPage = currentPage;
@@ -455,12 +456,15 @@ void handleScreenshot() {
   else if (page == "notes") currentPage = PAGE_NOTES;
   else if (page == "status") currentPage = PAGE_STATUS;
   else if (page == "energy") currentPage = PAGE_ENERGY;
+  else if (page == "log") currentPage = PAGE_LOG;
+  else if (page == "music") currentPage = PAGE_MUSIC;
   if (server.hasArg("screen")) {
     currentPage = PAGE_HOME;
     currentScreen = constrain((int)server.arg("screen").toInt() - 1, 0, SCREEN_COUNT - 1);
   }
   String overlay = server.arg("overlay");
   bool bootPreview = overlay == "boot";
+  bool rainPreview = overlay == "rain";
 
   // Try a look without saving it: theme=, accent=, text= (keys as on the
   // settings page) and pattern=0..2. Everything is put back afterwards.
@@ -523,6 +527,8 @@ void handleScreenshot() {
         captureStrip = &strip;
         if (bootPreview) {
           bootScreenPreview();
+        } else if (rainPreview) {
+          screensaverPreview();
         } else {
           drawCurrentPageFull();
           updateCurrentPageDynamic();
@@ -599,6 +605,8 @@ void setupWebServer() {
   server.on("/api/widget", HTTP_GET, handleWidgetPreview);
   server.on("/api/screen", HTTP_GET, handleScreenshot);
   registerWebStyleRoutes();
+  server.on("/api/media", HTTP_POST, handleMediaPost);
+  server.on("/api/media/art", HTTP_POST, handleMediaArtDone, handleMediaArtUpload);
   server.on("/api/usage", HTTP_POST, handleUsagePost);
   server.on("/api/pc", HTTP_POST, handlePcPost);
   server.on("/api/usage", HTTP_GET, handleUsageGet);

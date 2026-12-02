@@ -311,6 +311,14 @@ While it runs with `--watch`, the same script also sends your PC's CPU and GPU l
 - **Offline** means nothing has arrived for 90 seconds: the PC is off or asleep, or the script isn't running
 - You can send your own numbers too: `POST /api/pc` with `{"name":"PC","cpu":14,"cpu_temp":62,"gpu":10,"gpu_temp":50,"ram":37}`
 
+### Now playing (Music page)
+
+While the script runs with `--watch`, it also sends what this PC is playing, Spotify first (any app that shows in the Windows volume flyout's media controls works, such as browsers and Media Player). A **Music** button appears in the nav bar while something is playing. The page shows the album art, title, artist and album, a progress bar (when the app reports the length), and previous / play-pause / next buttons, which Deskbuddy hands back to the script within a few seconds.
+
+- It reads the Windows media session through Windows PowerShell, so nothing needs installing, but it only sees playback on this PC: Spotify playing on your phone won't show
+- Song titles are shown in plain letters (accents are dropped; other scripts show as ?), as the display font has no others
+- Turn it off with `--no-media`. The device side is `POST /api/media` (JSON) and `POST /api/media/art` (80x80 RGB565)
+
 ## 12. Printer and Homelab Widgets
 
 Deskbuddy talks to these devices directly over your network, so it doesn't need your PC. Set them up in the web interface under **Integrations**, then add their widgets to a screen. The access code and token are stored on Deskbuddy and never shown on the page again: to change one, type the new value; to keep it, leave the field empty.
@@ -434,7 +442,15 @@ Prices are coloured: blue when Octopus pays you to use electricity, then green u
 
 ### Look and burn-in protection
 
-Under **Theme and color**, the **Neon** theme pairs best with the **Neon cyan**, **Magenta** or **Acid** accents: card outlines take a dim version of the accent. **Background** adds a faint grid of dots or scanlines behind the cards. Under **Settings**, **Burn-in protection** (on by default) moves the whole picture by up to 2 pixels every 3 minutes. At start-up Deskbuddy shows each boot step and then each configured service as it comes online (tap to skip). `GET /api/screen` accepts `theme=`, `accent=`, `text=` and `pattern=0..2` to try a look without saving it, and `overlay=boot` for the boot screen.
+Under **Theme and color**, the **Neon** theme pairs best with the **Neon cyan**, **Magenta** or **Acid** accents: card outlines take a dim version of the accent. **Background** adds a faint grid of dots or scanlines behind the cards. Under **Settings**, **Burn-in protection** (on by default) moves the whole picture by up to 2 pixels every 3 minutes. At start-up Deskbuddy shows each boot step and then each configured service as it comes online (tap to skip). `GET /api/screen` accepts `theme=`, `accent=`, `text=` and `pattern=0..2` to try a look without saving it, and `overlay=boot` for the boot screen (`overlay=rain` for the screensaver, `page=log` and `page=music` for those pages).
+
+### Event log
+
+Tap **Status** in the nav bar again, or the **Uptime** card, for the event log: the last 40 things that happened, newest first, such as pop-ups (print finished, failing disk, failed download...), WiFi dropping and coming back, Proxmox going offline, prints starting, firmware updates, and every start with its reason (power on, restart, crash, watchdog, low power). Tap the top or bottom half of the list for newer or older events. The log survives restarts and firmware updates, but not a power cut.
+
+### Screensaver
+
+Under **Settings > General**, **Screensaver** shows hex "digital rain" in the accent colour after 2 to 30 minutes without a touch (off by default). Tap to go back; a pop-up interrupts it too. Auto sleep still dims and turns the screen off as usual.
 
 ### Fonts
 

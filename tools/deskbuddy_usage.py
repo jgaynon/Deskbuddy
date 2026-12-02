@@ -29,6 +29,13 @@ LibreHardwareMonitor's web server (Options > Remote Web Server, port 8085) when
 it is running, which gives temperatures too. Without it, the script still sends
 CPU load and RAM (from Windows) and the GPU from nvidia-smi if there is one.
 
+Now playing (with --watch; --no-media turns it off): what this PC is playing,
+from the Windows media session (the one behind the volume flyout's media
+controls), Spotify first. A small Windows PowerShell helper reads it, so
+nothing needs installing. The album art is sent once per track, cut to 80x80.
+Deskbuddy's previous / play-pause / next buttons come back in its replies and
+are carried out by the helper.
+
 Firmware updates: with --firmware PATH (and --watch), the script also installs
 PATH on Deskbuddy over WiFi whenever that file changes, so dropping a freshly
 built .bin there is all an update takes. Each attempt is recorded in
@@ -48,8 +55,10 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
+import zlib
 
 HOME = os.path.expanduser("~")
 DEFAULT_CACHE = os.path.join(HOME, ".deskbuddy", "claude_usage.json")
@@ -575,6 +584,220 @@ FIRMWARE_MAX_BYTES = 0x1E0000    # app partition size with "Minimal SPIFFS (1.9M
 ESP_IMAGE_MAGIC = 0xE9
 
 
+# ---------------------------------------------------------------------------
+# Now playing
+# ---------------------------------------------------------------------------
+MEDIA_ART_SIZE = 80          # must match MEDIA_ART_SIZE in the firmware (media.h)
+MEDIA_KEEPALIVE = 10         # seconds between pushes when nothing changes
+MEDIA_CMD_FILE = os.path.join(os.environ.get("TEMP", HOME), "deskbuddy_media_cmd.txt")
+
+# Windows PowerShell 5.1 can call the WinRT media API directly. The helper prints
+# one JSON line a second: the Spotify session if there is one, else the session
+# Windows calls current. Commands arrive through MEDIA_CMD_FILE.
+MEDIA_HELPER = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, [Type]$type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+# (PowerShell names are case-insensitive: these must not clash with $p, $s...)
+$ManagerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
+$PropsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]
+$StreamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType]
+$asStreamForRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [Type[]]@([Windows.Storage.Streams.IInputStream]))
+$mgr = Await ($ManagerType::RequestAsync()) ($ManagerType)
+$cmdFile = '__CMD_FILE__'
+$lastKey = ''
+while ($true) {
+  try {
+    $s = @($mgr.GetSessions()) | Where-Object { $_.SourceAppUserModelId -like '*Spotify*' } | Select-Object -First 1
+    if (-not $s) { $s = $mgr.GetCurrentSession() }
+    if (Test-Path $cmdFile) {
+      $c = (Get-Content $cmdFile -Raw).Trim(); Remove-Item $cmdFile -Force
+      if ($s) {
+        switch ($c) {
+          'toggle' { $null = Await ($s.TryTogglePlayPauseAsync()) ([bool]) }
+          'next'   { $null = Await ($s.TrySkipNextAsync()) ([bool]) }
+          'prev'   { $null = Await ($s.TrySkipPreviousAsync()) ([bool]) }
+        }
+      }
+    }
+    $o = [ordered]@{ app = ''; title = '' }
+    if ($s) {
+      $p = Await ($s.TryGetMediaPropertiesAsync()) ($PropsType)
+      $tl = $s.GetTimelineProperties(); $pb = $s.GetPlaybackInfo()
+      $playing = $pb.PlaybackStatus -eq 'Playing'
+      $pos = $tl.Position.TotalSeconds
+      if ($playing -and $tl.LastUpdatedTime.Year -gt 2000) { $pos += ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds }
+      $o = [ordered]@{ app = $s.SourceAppUserModelId; title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle
+                       playing = $playing; pos = [int][Math]::Max(0, $pos); dur = [int]$tl.EndTime.TotalSeconds }
+      $key = "$($o.app)|$($o.title)|$($o.artist)"
+      if ($key -ne $lastKey -and $p.Thumbnail) {
+        $st = Await ($p.Thumbnail.OpenReadAsync()) ($StreamType)
+        # The stream comes back as a bare COM object that PowerShell won't pass
+        # as an IInputStream; invoking through reflection makes .NET cast it.
+        $ms = New-Object System.IO.MemoryStream
+        $asStreamForRead.Invoke($null, @($st)).CopyTo($ms)
+        $bytes = $ms.ToArray()
+        $o.art = [Convert]::ToBase64String($bytes)
+      }
+      $lastKey = $key
+    }
+    [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush()
+  } catch {
+    [Console]::Out.WriteLine((@{ error = $_.Exception.Message } | ConvertTo-Json -Compress)); [Console]::Out.Flush()
+  }
+  Start-Sleep -Milliseconds 1000
+}
+"""
+
+
+def ascii_text(text, limit):
+    """Deskbuddy's font has ASCII only: 'Sigur Rós' -> 'Sigur Ros', anything else -> '?'."""
+    text = unicodedata.normalize("NFKD", text or "")
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    text = text.replace("\u2013", "-").replace("\u2014", "-")
+    out = "".join(c if 32 <= ord(c) < 127 else "?" for c in text)
+    return out.strip()[:limit]
+
+
+def app_name(aumid):
+    a = (aumid or "").lower()
+    for key, name in (("spotify", "Spotify"), ("chrome", "Chrome"), ("msedge", "Edge"), ("firefox", "Firefox"),
+                      ("zunemusic", "Media Player"), ("vlc", "VLC"), ("foobar", "foobar2000")):
+        if key in a:
+            return name
+    return "Media"
+
+
+def art_rgb565(data):
+    """The album art as MEDIA_ART_SIZE^2 RGB565 pixels, little-endian, centre-cropped."""
+    from PIL import Image  # only needed when there is art
+    import io
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    side = min(img.size)
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    img = img.crop((left, top, left + side, top + side)).resize((MEDIA_ART_SIZE, MEDIA_ART_SIZE), Image.LANCZOS)
+    out = bytearray()
+    for r, g, b in img.getdata():
+        v = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+        out += bytes((v & 0xFF, v >> 8))
+    return bytes(out)
+
+
+def send_art(host, password, art_id, pixels, timeout=10):
+    boundary = "deskbuddyart%08x" % art_id
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"art\"; filename=\"art.raw\"\r\n"
+            f"Content-Type: application/octet-stream\r\n\r\n").encode("ascii") + pixels + f"\r\n--{boundary}--\r\n".encode("ascii")
+    req = urllib.request.Request(f"http://{host}/api/media/art?id={art_id}", data=body, method="POST")
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    if password:
+        token = base64.b64encode(f"admin:{password}".encode("utf-8")).decode("ascii")
+        req.add_header("Authorization", f"Basic {token}")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.status
+
+
+class MediaWatcher:
+    """Runs the PowerShell helper and pushes what's playing to Deskbuddy."""
+
+    def __init__(self, host, password):
+        self.host, self.password = host, password
+        self.proc = None
+        self.lock = threading.Lock()
+        self.latest = None          # the last state from the helper
+        self.art_id, self.art = 0, None
+        self.sent_key = None
+        self.next_push = 0.0
+        self.next_start = 0.0
+        self.failing = False
+
+    def _start(self):
+        script = MEDIA_HELPER.replace("__CMD_FILE__", MEDIA_CMD_FILE.replace("'", "''"))
+        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        self.proc = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                     creationflags=flags, text=True, encoding="utf-8", errors="replace")
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+
+    def _read(self, proc):
+        for line in proc.stdout:
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if "error" in data:
+                continue
+            art = data.pop("art", None)
+            if art:
+                try:
+                    pixels = art_rgb565(base64.b64decode(art))
+                    with self.lock:
+                        self.art, self.art_id = pixels, (zlib.crc32(pixels) & 0xFFFFFFFF) or 1
+                except Exception as e:  # a bad image just means no art
+                    log(f"Now playing: could not read the album art: {e}")
+            with self.lock:
+                if data.get("title") and art is None and self.latest and \
+                        (data.get("title"), data.get("artist")) != (self.latest.get("title"), self.latest.get("artist")):
+                    self.art, self.art_id = None, 0  # a new track without art
+                self.latest = data
+
+    def tick(self, now, dry_run=False):
+        if self.proc is None or self.proc.poll() is not None:
+            if now < self.next_start:
+                return
+            self.next_start = now + 30  # restart at most twice a minute if it keeps dying
+            try:
+                self._start()
+            except OSError as e:
+                log(f"Now playing: could not start PowerShell: {e}")
+            return
+        with self.lock:
+            state, art_id, art = self.latest, self.art_id, self.art
+        if not state:
+            return
+        payload = {"app": app_name(state.get("app")), "title": ascii_text(state.get("title"), 70),
+                   "artist": ascii_text(state.get("artist"), 54), "album": ascii_text(state.get("album"), 54),
+                   "playing": bool(state.get("playing")), "pos": int(state.get("pos") or 0),
+                   "dur": int(state.get("dur") or 0), "art_id": art_id}
+        key = (payload["title"], payload["artist"], payload["playing"], art_id)
+        if key == self.sent_key and now < self.next_push:
+            return
+        if not payload["title"] and self.sent_key is None:
+            return  # nothing playing and nothing shown: no need to tell Deskbuddy
+        self.next_push = now + MEDIA_KEEPALIVE
+        if dry_run:
+            print("Now playing:", json.dumps(payload))
+            self.sent_key = key
+            return
+        try:
+            _, body = send(self.host, self.password, payload, path="/api/media")
+            reply = json.loads(body or "{}")
+            if reply.get("art") and art:
+                send_art(self.host, self.password, art_id, art)
+            cmd = reply.get("cmd")
+            if cmd in ("prev", "toggle", "next"):
+                with open(MEDIA_CMD_FILE, "w", encoding="ascii") as f:
+                    f.write(cmd)
+                self.next_push = now + 1.5  # show the result soon
+            self.sent_key = key
+            if self.failing:
+                log("Now playing: sending again")
+            self.failing = False
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            if not self.failing:
+                log(f"Now playing: could not send to {self.host}: {e}")
+            self.failing = True
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+
 def file_sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -769,11 +992,25 @@ def run_push(args):
     if args.firmware and args.watch and not args.dry_run:
         firmware = FirmwareWatcher(os.path.abspath(args.firmware), args.host, password)
     pc = PcPusher(args.host, password, args.pc_interval) if args.pc_interval > 0 else None
+    media = MediaWatcher(args.host, password) if args.watch and not args.no_media and os.name == "nt" else None
     if pc and args.dry_run:
         time.sleep(1)  # CPU load is measured between two readings
     next_push = 0.0
+    try:
+        _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, media, next_push)
+    finally:
+        if media:
+            media.stop()
+
+
+def _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, media, next_push):
     while True:
         now = time.time()
+        if media:
+            try:
+                media.tick(now, args.dry_run)
+            except Exception as e:  # never let Now playing stop the other pushes
+                log(f"Now playing error: {e}")
         if pc:
             try:
                 pc.tick(now, args.dry_run)
@@ -792,6 +1029,8 @@ def run_push(args):
             time.sleep(1)
         else:
             wake = next_push if not pc else min(next_push, pc.next)
+            if media:
+                wake = min(wake, time.time() + 1)
             time.sleep(max(0.0, wake - time.time()))
 
 
@@ -814,6 +1053,8 @@ def main():
                         help="don't call Anthropic's usage endpoint; use only the status line cache")
     p_push.add_argument("--pc-interval", type=int, default=3, metavar="SECONDS",
                         help="send PC stats every N seconds with --watch (default 3, 0 = off)")
+    p_push.add_argument("--no-media", action="store_true",
+                        help="don't send what's playing (Now playing) with --watch")
     p_push.add_argument("--firmware", default=None, metavar="PATH",
                         help="with --watch: install this .bin on Deskbuddy whenever it changes")
 
