@@ -8,7 +8,7 @@ void drawFocusMenuOverlay(bool force) {
   cacheTimerMenu = textHash(combined);
 
   // The button positions must match handleFocusMenuTouch.
-  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  drawBackground();
   gfx->fillRoundRect(TIMER_MENU_X, TIMER_MENU_Y, TIMER_MENU_W, TIMER_MENU_H, 14, COL_PANEL);
   gfx->drawRoundRect(TIMER_MENU_X, TIMER_MENU_Y, TIMER_MENU_W, TIMER_MENU_H, 14, COL_STROKE);
 
@@ -75,8 +75,8 @@ void drawAlertOverlay(bool force) {
 
     // A panel with an accent tab on top, the title (large when it fits), the
     // detail, and under a divider the hint and the seconds until it closes.
-    uint16_t backdrop = flashOn ? COL_ACCENT : COL_BG;
-    gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, backdrop);
+    if (flashOn) gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_ACCENT);
+    else drawBackground();
     gfx->fillRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 14, COL_PANEL);
     gfx->drawRoundRect(ALERT_X, ALERT_Y, ALERT_W, ALERT_H, 14, flashOn ? TFT_WHITE : COL_STROKE);
     gfx->fillRoundRect(ALERT_X + ALERT_W / 2 - 16, ALERT_Y + 8, 32, 4, 2, COL_ACCENT);
@@ -159,7 +159,7 @@ void drawHomePageFull() {
   if (currentScreen < 0 || currentScreen >= SCREEN_COUNT || (currentScreen != 0 && !screenHasWidgets(currentScreen))) {
     currentScreen = 0;
   }
-  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  drawBackground();
   drawTopBar(screenTitle(currentScreen));
   drawNavBar();
   drawScreenDots();
@@ -190,7 +190,7 @@ void updateHomeDynamic() {
 }
 
 void drawNotesPageFull() {
-  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  drawBackground();
   drawTopBar("Notes");
   drawNavBar();
 
@@ -211,7 +211,7 @@ void updateNotesDynamic() {
 }
 
 void drawStatusPageFull() {
-  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  drawBackground();
   drawTopBar("Status");
   drawNavBar();
 

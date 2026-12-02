@@ -230,6 +230,9 @@ String accentPreviewCss(const String& key) {
   if (key == "orange")   return cssColorFrom565(0xFD20);
   if (key == "amber")    return cssColorFrom565(0xFEA0);
   if (key == "red")      return cssColorFrom565(TFT_RED);
+  if (key == "neoncyan") return cssColorFrom565(0x07FF);
+  if (key == "magenta")  return cssColorFrom565(0xF81F);
+  if (key == "acid")     return cssColorFrom565(0xB7E3);
   return cssColorFrom565(0xEF7D);
 }
 
@@ -244,6 +247,7 @@ String themePreviewCss(const String& key) {
   if (key == "graphite") return cssColorFrom565(0x1082);
   if (key == "garnet")   return cssColorFrom565(0x1004);
   if (key == "ochre")    return cssColorFrom565(0x20E1);
+  if (key == "neon")     return cssColorFrom565(0x0021);
   return cssColorFrom565(0x08A3);
 }
 

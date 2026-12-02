@@ -432,6 +432,10 @@ Prices are coloured: blue when Octopus pays you to use electricity, then green u
 - Check that the location values are valid
 - Verify that API requests are not being blocked
 
+### Look and burn-in protection
+
+Under **Theme and color**, the **Neon** theme pairs best with the **Neon cyan**, **Magenta** or **Acid** accents: card outlines take a dim version of the accent. **Background** adds a faint grid of dots or scanlines behind the cards. Under **Settings**, **Burn-in protection** (on by default) moves the whole picture by up to 2 pixels every 3 minutes. At start-up Deskbuddy shows each boot step and then each configured service as it comes online (tap to skip). `GET /api/screen` accepts `theme=`, `accent=`, `text=` and `pattern=0..2` to try a look without saving it, and `overlay=boot` for the boot screen.
+
 ### Fonts
 
 The screen uses anti-aliased fonts made from Chakra Petch (SIL Open Font License 1.1, see `src/fonts_OFL.txt`) in four sizes: 12 px for small labels, 15 px for most text, 24 px for big values and page titles, and 46 px for the Energy price. They are stored in flash as `src/ui_fonts.cpp`, which `tools/make_fonts.py` generates from the TrueType files in `tools/fonts/` (it needs Python with Pillow; edit the sizes or the characters at the top of the script, or point it at another font). `User_Setup.h` must keep `#define SMOOTH_FONT`.

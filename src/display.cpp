@@ -88,6 +88,59 @@ int textH(TFT_eSPI& g, uint8_t size) {
   return g.fontHeight();
 }
 
+// =========================================================
+// BACKGROUND AND BURN-IN PROTECTION
+// =========================================================
+// The screen behind the cards: COL_BG, with the chosen pattern between the top
+// bar and the nav bar. Cards are pushed with see-through corners, so the
+// pattern shows around them.
+void drawBackground() {
+  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  const int top = TOPBAR_H, bottom = SCREEN_H - NAV_H;
+  if (bgPattern == BG_GRID) {
+    uint16_t dot = tint(COL_STROKE, COL_BG, 140);
+    uint16_t cross = tint(COL_STROKE, COL_BG, 200);
+    for (int y = top + 4; y < bottom; y += 12) {
+      for (int x = 4; x < SCREEN_W; x += 12) {
+        bool major = ((x - 4) / 12) % 4 == 0 && ((y - top - 4) / 12) % 4 == 0;
+        if (major) {  // a small cross every 48 px
+          gfx->drawFastHLine(x - 1, y, 3, cross);
+          gfx->drawFastVLine(x, y - 1, 3, cross);
+        } else {
+          gfx->drawPixel(x, y, dot);
+        }
+      }
+    }
+  } else if (bgPattern == BG_SCANLINES) {
+    uint16_t line = tint(COL_PANEL, COL_BG, 210);
+    for (int y = top + 1; y < bottom; y += 3) gfx->drawFastHLine(0, y, SCREEN_W, line);
+  }
+}
+
+// Every few minutes the whole picture moves to the next of nine positions, up
+// to 2 px from the centre, so no pixel shows the same thing all day.
+void updatePixelShift() {
+  static const int8_t OFFSETS[9][2] = {{0, 0},  {2, 0},   {2, 2},  {0, 2},  {-2, 2},
+                                       {-2, 0}, {-2, -2}, {0, -2}, {2, -2}};
+  static uint8_t step = 0;
+  static unsigned long lastShiftMs = 0;
+  uint8_t next = step;
+  if (!pixelShiftEnabled) {
+    next = 0;
+  } else if (millis() - lastShiftMs >= PIXEL_SHIFT_MS && !focusMenuOpen && !alertDialogOpen) {
+    lastShiftMs = millis();
+    next = (step + 1) % 9;
+  }
+  if (next == step) return;
+  step = next;
+  // Clear the whole panel first: a full-screen fill at the new offset would
+  // miss the strip the old offset drew into.
+  tft.setOrigin(0, 0);
+  tft.fillScreen(COL_BG);
+  tft.setOrigin(OFFSETS[step][0], OFFSETS[step][1]);
+  pageDirty = true;
+}
+
 uint16_t tint(uint16_t fg, uint16_t bg, uint8_t alpha) {
   return tft.alphaBlend(alpha, fg, bg);
 }

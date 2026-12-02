@@ -18,6 +18,8 @@ constexpr int CARD_ROW_STEP = 23;     // ...and the second, each a TEXT_BODY lin
 extern TFT_eSPI* gfx;               // the screen, or a screenshot strip
 extern TFT_eSprite* captureStrip;   // set while a screenshot is taken
 void drawCard(int x, int y, int w, int h, bool accent = false);
+void drawBackground();    // COL_BG and the background pattern, full screen
+void updatePixelShift();  // burn-in protection; call from loop()
 void drawTopBar(const String& title);
 void updateTopBarClock(bool show);
 void drawNavBar();

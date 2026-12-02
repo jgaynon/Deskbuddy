@@ -45,9 +45,9 @@ class ChunkedResponse : public Print {
   size_t len_ = 0;
 };
 
-const char* const COLOR_KEYS[] = {"standard", "ice", "white", "cyan", "mint", "green",
-                                   "blue", "purple", "pink", "orange", "amber", "red"};
-const char* const THEME_KEYS[] = {"slate", "deep", "nordic", "forest", "coffee",
+const char* const COLOR_KEYS[] = {"standard", "ice", "white", "cyan", "mint", "green", "blue", "purple",
+                                   "pink", "orange", "amber", "red", "neoncyan", "magenta", "acid"};
+const char* const THEME_KEYS[] = {"neon", "slate", "deep", "nordic", "forest", "coffee",
                                    "soft", "midnight", "graphite", "garnet", "ochre"};
 
 // One row of colour swatches (radio buttons styled as dots).
@@ -164,7 +164,7 @@ void printIntegrationsPanel(Print& page) {
   printSecretField(page, "Password (optional)", "phPass", cfg.piholePassword[0] != 0);
   page.print("</div>");
   if (cfg.piholePassword[0]) {
-    page.print("<label style='display:block;margin-top:8px;'><input type='checkbox' name='phPassClear' value='1'> Remove the saved password</label>");
+    page.print("<label class='check' style='margin-top:8px;'><input type='checkbox' name='phPassClear' value='1'>Remove the saved password</label>");
   }
   page.print("</div>");
 
@@ -220,76 +220,20 @@ void handleRoot() {
   ChunkedResponse page(server);
   page.begin(200, "text/html; charset=utf-8");
 
-  page.print("<!doctype html><html><head>");
-  page.print("<meta charset='utf-8'>");
-  page.print("<meta name='viewport' content='width=device-width,initial-scale=1'>");
-  page.print("<title>Deskbuddy</title>");
-  page.print("<style>");
-  page.print(":root{color-scheme:dark;}");
-  page.print("body{margin:0;background:linear-gradient(180deg,#0b1018 0%,#111827 100%);color:#edf2f7;font-family:system-ui,sans-serif;}");
-  page.print(".wrap{max-width:980px;margin:0 auto;padding:28px 16px 36px;}");
-  page.print(".hero{margin-bottom:18px;padding:18px 20px;border:1px solid #243244;border-radius:20px;background:linear-gradient(135deg,#111927 0%,#172235 100%);box-shadow:0 10px 30px rgba(0,0,0,.22);}");
-  page.print(".hero h1{font-size:30px;margin:0 0 8px 0;}");
-  page.print(".hero p{margin:0;color:#a9b7c9;font-size:14px;}");
-  page.print(".ip{display:inline-block;margin-top:14px;padding:8px 12px;border-radius:999px;background:#0b1220;border:1px solid #334155;color:#dbe7f5;font-size:13px;}");
-  page.print(".layout{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start;}");
-  page.print(".stack{display:grid;gap:16px;}");
-  page.print(".panel{background:#171b22;border:1px solid #2d3748;border-radius:18px;padding:18px;margin:0;}");
-  page.print(".panel-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;background:none;border:none;color:#edf2f7;padding:0;margin:0;cursor:pointer;text-align:left;}");
-  page.print(".panel-toggle:hover{color:#ffffff;}");
-  page.print(".panel-toggle h2{flex:1;}");
-  page.print(".panel-chevron{font-size:18px;color:#8ea3ba;transition:transform .18s ease;}");
-  page.print(".panel.collapsed .panel-chevron{transform:rotate(-90deg);}");
-  page.print(".panel-body{margin-top:12px;}");
-  page.print(".panel.collapsed .panel-body{display:none;}");
-  page.print(".panel h2{margin:0 0 6px 0;font-size:18px;}");
-  page.print(".panel p{margin:0 0 14px 0;color:#94a3b8;font-size:13px;line-height:1.45;}");
-  page.print(".grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}");
-  page.print(".grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;}");
-  page.print(".label{display:block;font-size:13px;margin:0 0 8px 0;color:#a0aec0;font-weight:600;}");
-  page.print("textarea,input,select{width:100%;border-radius:12px;border:1px solid #334155;background:#0b1220;color:#edf2f7;padding:12px;box-sizing:border-box;font:inherit;}");
-  page.print("textarea{min-height:170px;resize:vertical;}");
-  page.print("button{margin-top:18px;background:#38bdf8;border:none;color:#001018;padding:13px 18px;border-radius:12px;font-weight:800;cursor:pointer;font:inherit;}");
-  page.print(".muted{font-size:13px;color:#94a3b8;line-height:1.45;}");
-  page.print(".footer-note{margin-top:10px;font-size:12px;color:#7f92a8;}");
-  page.print(".settings-block{margin-top:18px;padding-top:16px;border-top:1px solid #2b3545;}");
-  page.print(".settings-block:first-of-type{margin-top:0;padding-top:0;border-top:none;}");
-  page.print(".settings-title{display:block;margin:0 0 6px 0;font-size:14px;font-weight:700;color:#edf2f7;letter-spacing:.02em;}");
-  page.print(".settings-desc{margin:0 0 12px 0;font-size:12px;color:#8ea3ba;line-height:1.45;}");
-  page.print(".color-stack{display:grid;gap:12px;}");
-  page.print(".color-row{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;}");
-  page.print(".color-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;}");
-  page.print(".color-meta .label{margin:0;color:#dbe7f5;}");
-  page.print(".color-value{font-size:12px;color:#8ea3ba;white-space:nowrap;}");
-  page.print(".swatch-row{display:flex;flex-wrap:wrap;gap:8px;}");
-  page.print(".swatch{width:22px;height:22px;border-radius:999px;border:1px solid rgba(255,255,255,.18);cursor:pointer;position:relative;box-sizing:border-box;}");
-  page.print(".swatch input{display:none;}");
-  page.print(".swatch.active{box-shadow:0 0 0 2px #67e8f9, 0 0 0 5px rgba(103,232,249,.18);}");
-  page.print(".swatch.active::after{content:'';position:absolute;inset:5px;border-radius:999px;border:1px solid rgba(0,16,24,.45);}");
-  page.print(".timer-slot-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px;}");
-  page.print(".timer-slot{border:1px solid #334155;border-radius:12px;background:#0b1220;padding:10px 10px 12px 10px;}");
-  page.print(".timer-slot-head{font-size:12px;color:#8ea3ba;margin-bottom:8px;font-weight:600;}");
-  page.print(".timer-slot-input{display:flex;align-items:center;gap:8px;}");
-  page.print(".timer-slot input{padding:10px 12px;text-align:center;font-weight:700;}");
-  page.print(".timer-unit{font-size:12px;color:#8ea3ba;white-space:nowrap;}");
-  page.print(".notice{margin:0 0 16px 0;padding:12px 16px;border-radius:14px;font-size:14px;}");
-  page.print(".notice.ok{background:#0f2a1f;border:1px solid #1f6f4a;color:#b7f5d3;}");
-  page.print(".notice.bad{background:#2a1215;border:1px solid #7f2a33;color:#fecdd3;}");
-  page.print(".net-panel{margin-top:16px;}");
-  page.print(".danger{background:#f87171;color:#1a0505;}");
-  page.print(".linkbtn{display:inline-block;margin-top:18px;background:#1e293b;border:1px solid #334155;color:#edf2f7;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none;}");
-  page.print(".kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;margin-bottom:6px;}");
-  page.print(".kv span:nth-child(odd){color:#8ea3ba;}");
-  page.print("@media(max-width:820px){.layout{grid-template-columns:1fr;}.grid,.grid-3,.timer-slot-grid{grid-template-columns:1fr;}.color-row{grid-template-columns:1fr;}}");
-  page.print("</style></head><body><div class='wrap'>");
+  page.print(webPageHead("Deskbuddy"));  // the stylesheet is web_style.cpp
+  page.print("<body><div class='wrap'>");
   page.print("<div class='hero'>");
   page.print("<h1>Deskbuddy</h1>");
   page.print("<p>Shape Deskbuddy into your own desk companion with widgets, notes, colors, and smart daily tools.</p>");
-  page.print("<div class='ip'>ESP IP: ");
+  page.print("<div class='ip'>");
   page.print(WiFi.localIP().toString());
-  page.print(" &middot; http://");
+  page.print(" &middot; ");
   page.print(DEVICE_HOSTNAME);
-  page.print(".local</div></div>");
+  page.print(".local &middot; up ");
+  page.print(uptimeText());
+  page.print(" &middot; fw ");
+  page.print(firmwareImageId().substring(0, 8));
+  page.print("</div></div>");
 
   String devMsg = server.arg("dev");
   if (devMsg.length()) {
@@ -347,6 +291,13 @@ void handleRoot() {
   printSwatches(page, "bg", bg, THEME_KEYS, sizeof(THEME_KEYS) / sizeof(THEME_KEYS[0]), true);
   page.print("</div></div>");
 
+  page.print("<div class='color-row'><div class='color-meta'><label class='label'>Background</label></div><div><select name='bgPat'>");
+  const char* patterns[3] = {"Plain", "Grid of dots", "Scanlines"};
+  for (int i = 0; i < 3; i++) {
+    page.printf("<option value='%d'%s>%s</option>", i, bgPattern == i ? " selected" : "", patterns[i]);
+  }
+  page.print("</select><div class='muted' style='margin-top:8px;'>A faint pattern behind the cards. The Neon theme with a neon accent looks best with it.</div></div></div>");
+
   page.print("</div>");
 
   page.print("</div></div></div>");
@@ -396,7 +347,8 @@ void handleRoot() {
     page.print("<div class='timer-slot'><div class='timer-slot-head'>Slot " + String(i + 1) + "</div><div class='timer-slot-input'><input type='number' min='1' max='180' name='timer" + String(i) + "' value='" + String(timerPresetMin[i]) + "'><span class='timer-unit'>min</span></div></div>");
   }
   page.print("</div>");
-  page.print("<div style='margin-top:14px;'><span class='settings-title'>Alert behavior</span><label style='display:flex;align-items:center;gap:10px;color:#edf2f7;'><input type='checkbox' name='flashMode' value='1'" + String(flashMode ? " checked" : "") + " style='width:auto;'>Flash screen when timer ends</label></div></div>");
+  page.print("<div style='margin-top:14px;'><span class='settings-title'>Burn-in protection</span><label class='check'><input type='checkbox' name='pxShift' value='1'" + String(pixelShiftEnabled ? " checked" : "") + ">Move the picture by up to 2 pixels every few minutes</label></div>");
+  page.print("<div style='margin-top:14px;'><span class='settings-title'>Alert behavior</span><label class='check'><input type='checkbox' name='flashMode' value='1'" + String(flashMode ? " checked" : "") + ">Flash screen when timer ends</label></div></div>");
   page.print("<div class='settings-block'><span class='settings-title'>Location</span><div class='settings-desc'>Used for weather data and sun times.</div><div class='grid-3'>");
   page.print("<div><label class='label'>Location name</label><input name='locname' value='" + htmlEscape(locationName) + "'></div>");
   page.print("<div><label class='label'>Latitude</label><input name='lat' value='" + String(LAT, 6) + "'></div>");
@@ -437,7 +389,7 @@ void handleRoot() {
   page.print("<div><label class='label'>Repeat new password</label><input type='password' name='confirm' minlength='8' autocomplete='new-password'></div>");
   page.print("</div>");
   if (hasDevicePassword) {
-    page.print("<label style='display:flex;align-items:center;gap:10px;margin-top:12px;color:#edf2f7;'><input type='checkbox' name='disable' value='1' style='width:auto;'>Remove the password and turn updates off</label>");
+    page.print("<label class='check' style='margin-top:12px;'><input type='checkbox' name='disable' value='1'>Remove the password and turn updates off</label>");
   }
   page.print("<button type='submit'>Save password</button>");
   if (hasDevicePassword) page.print(" <a class='linkbtn' href='/update'>Upload firmware (.bin)</a>");
@@ -453,7 +405,7 @@ void handleRoot() {
   page.print("</form></div>");
   page.print("</div></div>");
   page.print("<script>");
-  page.print("var colorNames={accent:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red'},text:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red'},bg:{slate:'Slate',deep:'Deep black',nordic:'Nordic blue',forest:'Forest',coffee:'Coffee',soft:'Soft dark',midnight:'Midnight',graphite:'Graphite',garnet:'Garnet',ochre:'Ochre'}};");
+  page.print("var colorNames={accent:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red',neoncyan:'Neon cyan',magenta:'Magenta',acid:'Acid'},text:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red',neoncyan:'Neon cyan',magenta:'Magenta',acid:'Acid'},bg:{neon:'Neon',slate:'Slate',deep:'Deep black',nordic:'Nordic blue',forest:'Forest',coffee:'Coffee',soft:'Soft dark',midnight:'Midnight',graphite:'Graphite',garnet:'Garnet',ochre:'Ochre'}};");
   page.print("var panelStorageKey='deskbuddy-panel-state-v1';");
   page.print("document.querySelectorAll('.swatch input').forEach(function(input){");
   page.print("input.addEventListener('change',function(){");
@@ -528,6 +480,8 @@ void handleSave() {
   int newSleepMin = server.hasArg("sleepMin") ? server.arg("sleepMin").toInt() : sleepIntervalMin;
   sleepIntervalMin = constrain(newSleepMin, 0, 120);
   bool newFlashMode = server.hasArg("flashMode");
+  bgPattern = constrain((int)server.arg("bgPat").toInt(), (int)BG_PLAIN, (int)BG_SCANLINES);
+  pixelShiftEnabled = server.hasArg("pxShift");
 
   bool locationChanged =
     (fabsf(newLat - LAT) > 0.0001f) ||
@@ -624,6 +578,8 @@ void handleSave() {
   prefs.putInt("sleepMin", sleepIntervalMin);
   prefs.putBool("flashMode", flashModeEnabled);
   prefs.putInt("rotSec", screenRotateSec);
+  prefs.putUChar("bgPat", bgPattern);
+  prefs.putBool("pxShift", pixelShiftEnabled);
   for (int i = 0; i < SCREEN_COUNT; i++) saveScreen(i);
   saveIntegrations(cfg);
   for (int i = 0; i < 6; i++) {

@@ -358,6 +358,9 @@ void applyThemeByKey(const String& accentKey, const String& bgKey) {
   else if (accentKey == "orange") COL_ACCENT = 0xFD20;
   else if (accentKey == "amber")  COL_ACCENT = 0xFEA0;
   else if (accentKey == "red")    COL_ACCENT = TFT_RED;
+  else if (accentKey == "neoncyan") COL_ACCENT = 0x07FF;  // neon colours for the Neon theme
+  else if (accentKey == "magenta")  COL_ACCENT = 0xF81F;
+  else if (accentKey == "acid")     COL_ACCENT = 0xB7E3;
   else                            COL_ACCENT = 0x5EFA;
 
   if (bgKey == "slate") {
@@ -380,6 +383,11 @@ void applyThemeByKey(const String& accentKey, const String& bgKey) {
     COL_BG = 0x1004; COL_PANEL = 0x1886; COL_PANEL_ALT = 0x20E8; COL_STROKE = 0x41AC;
   } else if (bgKey == "ochre") {
     COL_BG = 0x20E1; COL_PANEL = 0x3184; COL_PANEL_ALT = 0x4226; COL_STROKE = 0x632B;
+  } else if (bgKey == "neon") {
+    // Near-black with blue in it, and card outlines in a dim version of the
+    // accent, so every card glows faintly in the accent colour.
+    COL_BG = 0x0021; COL_PANEL = 0x0884; COL_PANEL_ALT = 0x08C5;
+    COL_STROKE = tft.alphaBlend(90, COL_ACCENT, COL_PANEL);
   } else {
     COL_BG = 0x08A3; COL_PANEL = 0x1106; COL_PANEL_ALT = 0x18C7; COL_STROKE = 0x31EC;
   }
@@ -412,6 +420,12 @@ void applyTextColorByKey(const String& key) {
     COL_TEXT = TFT_RED; COL_DIM = 0xB9E7;
   } else if (key == "pink") {
     COL_TEXT = 0xF97F; COL_DIM = 0xC2F1;
+  } else if (key == "neoncyan") {
+    COL_TEXT = 0x07FF; COL_DIM = 0x0451;
+  } else if (key == "magenta") {
+    COL_TEXT = 0xF81F; COL_DIM = 0x9811;
+  } else if (key == "acid") {
+    COL_TEXT = 0xB7E3; COL_DIM = 0x6C61;
   } else {
     COL_TEXT = 0xEF7D;
     COL_DIM  = 0x94B2;
@@ -443,6 +457,8 @@ void loadStoredSettings() {
 
   screenRotateSec  = prefs.getInt("rotSec", 0);
   graphCells       = prefs.getUInt("graphs", 0);
+  bgPattern        = constrain(prefs.getUChar("bgPat", BG_PLAIN), BG_PLAIN, BG_SCANLINES);
+  pixelShiftEnabled = prefs.getBool("pxShift", true);
   loadScreens();
   loadIntegrations();
 

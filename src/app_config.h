@@ -94,6 +94,7 @@ constexpr int PAGE_WIDGET_H = HOME_WIDGET_H;
 // ---------------------------------------------------------------------------
 constexpr unsigned long CLOCK_TICK_MS = 1000;
 constexpr unsigned long ALERT_DIALOG_MS = 60UL * 1000UL;
+constexpr unsigned long PIXEL_SHIFT_MS = 3UL * 60UL * 1000UL;  // burn-in protection step
 constexpr uint32_t PROXMOX_INTERVAL_SEC = 30;
 constexpr uint32_t ZFS_INTERVAL_SEC = 5 * 60;
 constexpr uint32_t WEATHER_INTERVAL_SEC = 10 * 60;

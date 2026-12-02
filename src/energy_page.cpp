@@ -275,7 +275,7 @@ uint32_t dataHash(int idx) {
 }  // namespace
 
 void drawEnergyPageFull() {
-  gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
+  drawBackground();
   drawTopBar("Energy");
   drawNavBar();
   pageDirty = false;

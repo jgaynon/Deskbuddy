@@ -32,6 +32,8 @@ String buddyNickname = "";
 ScreenConfig screens[SCREEN_COUNT];  // filled by loadStoredSettings()
 int screenRotateSec = 0;
 uint32_t graphCells = 0;
+uint8_t bgPattern = BG_PLAIN;
+bool pixelShiftEnabled = true;
 IntegrationConfig integrations = {};
 uint32_t integrationsVersion = 0;
 int timerPresetMin[6] = {1, 5, 10, 15, 25, 30};

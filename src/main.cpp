@@ -44,26 +44,45 @@ void setup() {
   tft.invertDisplay(INV);
   tft.setSwapBytes(true);
 
-  tft.fillScreen(TFT_BLACK);
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  drawText(tft, "Booting Deskbuddy...", 10, 10, TEXT_BODY);
+  // A log of the boot steps on screen (boot_screen.cpp).
+  bootScreenBegin();
+  bootStepDone(bootStep("Display"), BOOT_OK, String(SCREEN_W) + "x" + SCREEN_H);
 
+  int step = bootStep("Touch");
   touchSPI.begin(T_SCK, T_MISO, T_MOSI);
   pinMode(TOUCH_CS_PIN, OUTPUT);
   digitalWrite(TOUCH_CS_PIN, HIGH);
   ts.begin(touchSPI);
   ts.setRotation(ROT);
+  bootStepDone(step, BOOT_OK, "XPT2046");
 
-  drawText(tft, "Connecting WiFi...", 10, 34, TEXT_BODY);
+  step = bootStep("WiFi");
   connectWiFiAtBoot();
+  bootScreenRedraw();  // the setup portal may have drawn over it
+  bool online = WiFi.status() == WL_CONNECTED;
+  if (!wifiEnabled) bootStepDone(step, BOOT_OFF, "turned off");
+  else if (online) bootStepDone(step, BOOT_OK, WiFi.localIP().toString());
+  else bootStepDone(step, BOOT_FAIL, "retrying later");
 
-  drawText(tft, "Syncing time...", 10, 58, TEXT_BODY);
+  step = bootStep("Time");
   configTzTime(timezonePosixByKey(timezoneKey),
                "pool.ntp.org", "time.google.com", "time.cloudflare.com");
-  waitForNtpTime();
+  if (online) waitForNtpTime();
+  time_t now = time(nullptr);
+  if (now > 1700000000) {
+    struct tm tmNow;
+    localtime_r(&now, &tmNow);
+    bootStepDone(step, BOOT_OK, formatClockParts(tmNow, false));
+  } else {
+    bootStepDone(step, BOOT_FAIL, "not synced yet");
+  }
 
+  step = bootStep("Web UI");
   setupWebServer();
+  bootStepDone(step, BOOT_OK, String(DEVICE_HOSTNAME) + ".local");
+
   startBackgroundFetcher();  // weather, Kp, Proxmox and the printer, off the UI thread
+  if (online) bootWaitForServices(7000);
 
   pageDirty = true;
   dataDirty = true;
@@ -86,6 +105,7 @@ void loop() {
   showPendingAlerts();
   updateScreenRotation();
   handleAutoSleep();
+  updatePixelShift();
 
   int tx = 0, ty = 0;
   if (touchNewPress(tx, ty)) {

@@ -42,6 +42,9 @@ extern String buddyNickname;
 extern ScreenConfig screens[SCREEN_COUNT];
 extern int screenRotateSec;  // 0 = don't rotate screens automatically
 extern uint32_t graphCells;  // cells showing a graph: bit screen * CELLS_PER_SCREEN + cell
+enum BackgroundPattern : uint8_t { BG_PLAIN = 0, BG_GRID = 1, BG_SCANLINES = 2 };
+extern uint8_t bgPattern;          // behind the cards
+extern bool pixelShiftEnabled;     // burn-in protection
 extern IntegrationConfig integrations;  // guard with dataMutex (the fetch task reads it)
 extern uint32_t integrationsVersion;    // goes up whenever integrations changes
 extern int timerPresetMin[6];

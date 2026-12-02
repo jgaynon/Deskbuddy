@@ -8,19 +8,9 @@
 // WEB: FIRMWARE UPDATE / DEVICE PASSWORD / FORGET WIFI
 // =========================================================
 String simplePage(const String& title, const String& body) {
-  String page;
-  page.reserve(1600 + body.length());
-  page += "<!doctype html><html><head><meta charset='utf-8'>";
-  page += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
-  page += "<title>" + title + "</title><style>";
-  page += ":root{color-scheme:dark;}body{margin:0;background:#0b1018;color:#edf2f7;font-family:system-ui,sans-serif;}";
-  page += ".wrap{max-width:560px;margin:0 auto;padding:28px 16px;}";
-  page += ".panel{background:#171b22;border:1px solid #2d3748;border-radius:18px;padding:20px;}";
-  page += "h1{font-size:24px;margin:0 0 10px 0;}p{color:#94a3b8;font-size:14px;line-height:1.5;}";
-  page += "input{width:100%;border-radius:12px;border:1px solid #334155;background:#0b1220;color:#edf2f7;padding:12px;box-sizing:border-box;font:inherit;}";
-  page += "button{margin-top:16px;background:#38bdf8;border:none;color:#001018;padding:13px 18px;border-radius:12px;font-weight:800;cursor:pointer;font:inherit;}";
-  page += "a{color:#67e8f9;}progress{width:100%;margin-top:16px;}";
-  page += "</style></head><body><div class='wrap'><div class='panel'>";
+  String page = webPageHead(title.c_str());  // styles: web_style.cpp
+  page.reserve(page.length() + 80 + body.length());
+  page += "<body><div class='wrap narrow'><div class='panel'>";
   page += body;
   page += "</div></div></body></html>";
   return page;
@@ -450,7 +440,7 @@ void sendSpriteAsBmp(TFT_eSprite& spr) {
 
 // GET /api/screen: the whole screen as a BMP. The display can't be read back,
 // so the page is drawn again, a strip at a time, into a small sprite.
-// Optional: page=home|notes|status|energy, screen=1..N, overlay=timer|alert.
+// Optional: page=home|notes|status|energy, screen=1..N, overlay=timer|alert|boot.
 void handleScreenshot() {
   const int STRIP_H = 32;
   Page savedPage = currentPage;
@@ -470,6 +460,21 @@ void handleScreenshot() {
     currentScreen = constrain((int)server.arg("screen").toInt() - 1, 0, SCREEN_COUNT - 1);
   }
   String overlay = server.arg("overlay");
+  bool bootPreview = overlay == "boot";
+
+  // Try a look without saving it: theme=, accent=, text= (keys as on the
+  // settings page) and pattern=0..2. Everything is put back afterwards.
+  const uint16_t savedColors[7] = {COL_BG, COL_PANEL, COL_PANEL_ALT, COL_STROKE, COL_TEXT, COL_DIM, COL_ACCENT};
+  const uint8_t savedPattern = bgPattern;
+  const String savedTextKey = textColorKey;
+  bool tryLook = server.hasArg("theme") || server.hasArg("accent") || server.hasArg("text") || server.hasArg("pattern");
+  if (tryLook) {
+    String accent = server.hasArg("accent") ? server.arg("accent") : prefs.getString("accent", "cyan");
+    String theme = server.hasArg("theme") ? server.arg("theme") : prefs.getString("bg", "slate");
+    applyThemeByKey(accent, theme);
+    applyTextColorByKey(server.hasArg("text") ? server.arg("text") : savedTextKey);
+    if (server.hasArg("pattern")) bgPattern = constrain((int)server.arg("pattern").toInt(), 0, 2);
+  }
   if (overlay == "timer") {
     currentPage = PAGE_HOME;
     focusMenuOpen = true;
@@ -516,8 +521,12 @@ void handleScreenshot() {
         strip.fillSprite(COL_BG);
         gfx = &strip;
         captureStrip = &strip;
-        drawCurrentPageFull();
-        updateCurrentPageDynamic();
+        if (bootPreview) {
+          bootScreenPreview();
+        } else {
+          drawCurrentPageFull();
+          updateCurrentPageDynamic();
+        }
         gfx = &tft;
         captureStrip = nullptr;
         if (spriteAllocFailures == failuresBefore) break;
@@ -538,6 +547,12 @@ void handleScreenshot() {
     strip.deleteSprite();
   }
 
+  if (tryLook) {
+    COL_BG = savedColors[0]; COL_PANEL = savedColors[1]; COL_PANEL_ALT = savedColors[2]; COL_STROKE = savedColors[3];
+    COL_TEXT = savedColors[4]; COL_DIM = savedColors[5]; COL_ACCENT = savedColors[6];
+    textColorKey = savedTextKey;
+    bgPattern = savedPattern;
+  }
   currentPage = savedPage;
   currentScreen = savedScreen;
   focusMenuOpen = savedMenu;
@@ -583,6 +598,7 @@ void setupWebServer() {
   server.on("/api/info", HTTP_GET, handleInfoGet);
   server.on("/api/widget", HTTP_GET, handleWidgetPreview);
   server.on("/api/screen", HTTP_GET, handleScreenshot);
+  registerWebStyleRoutes();
   server.on("/api/usage", HTTP_POST, handleUsagePost);
   server.on("/api/pc", HTTP_POST, handlePcPost);
   server.on("/api/usage", HTTP_GET, handleUsageGet);
