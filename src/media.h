@@ -7,6 +7,8 @@
 constexpr int MEDIA_ART_SIZE = 80;                      // album art, square, RGB565
 constexpr unsigned long MEDIA_FRESH_MS = 60UL * 1000UL;  // the Music button shows while pushes keep coming
 constexpr unsigned long MEDIA_ART_KEEP_MS = 15UL * 60UL * 1000UL;  // then the art is forgotten
+constexpr int MEDIA_POLL_FAST_MS = 400;     // how often the PC pushes while the Music page shows...
+constexpr int MEDIA_POLL_SLOW_MS = 10000;   // ...and otherwise (it also pushes whenever the track changes)
 
 void drawUsageBarOn(TFT_eSPI& g, int x, int y, int w, int h, float percent, uint16_t color);
 bool mediaFresh();             // something to show (the Music nav button)

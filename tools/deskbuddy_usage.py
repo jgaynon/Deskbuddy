@@ -588,7 +588,7 @@ ESP_IMAGE_MAGIC = 0xE9
 # Now playing
 # ---------------------------------------------------------------------------
 MEDIA_ART_SIZE = 80          # must match MEDIA_ART_SIZE in the firmware (media.h)
-MEDIA_KEEPALIVE = 10         # seconds between pushes when nothing changes
+MEDIA_KEEPALIVE = 10         # seconds between pushes when nothing changes (until Deskbuddy asks otherwise)
 MEDIA_CMD_FILE = os.path.join(os.environ.get("TEMP", HOME), "deskbuddy_media_cmd.txt")
 
 # Windows PowerShell 5.1 can call the WinRT media API directly. The helper prints
@@ -609,8 +609,17 @@ $StreamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType]
 $asStreamForRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [Type[]]@([Windows.Storage.Streams.IInputStream]))
 $mgr = Await ($ManagerType::RequestAsync()) ($ManagerType)
 $cmdFile = '__CMD_FILE__'
+$parentPid = __PARENT_PID__
+$nextParentCheck = [DateTime]::MinValue
 $lastKey = ''
+$nextRead = [DateTime]::MinValue
 while ($true) {
+  # Quit with the script that started this helper, so no stray copy keeps
+  # taking commands from the command file.
+  if ([DateTime]::UtcNow -ge $nextParentCheck) {
+    if (-not (Get-Process -Id $parentPid -ErrorAction SilentlyContinue)) { exit }
+    $nextParentCheck = [DateTime]::UtcNow.AddSeconds(2)
+  }
   try {
     $s = @($mgr.GetSessions()) | Where-Object { $_.SourceAppUserModelId -like '*Spotify*' } | Select-Object -First 1
     if (-not $s) { $s = $mgr.GetCurrentSession() }
@@ -623,7 +632,10 @@ while ($true) {
           'prev'   { $null = Await ($s.TrySkipPreviousAsync()) ([bool]) }
         }
       }
+      $nextRead = [DateTime]::UtcNow.AddMilliseconds(250)  # read the result as soon as the player has reacted
     }
+    if ([DateTime]::UtcNow -lt $nextRead) { Start-Sleep -Milliseconds 200; continue }
+    $nextRead = [DateTime]::UtcNow.AddSeconds(1)
     $o = [ordered]@{ app = ''; title = '' }
     if ($s) {
       $p = Await ($s.TryGetMediaPropertiesAsync()) ($PropsType)
@@ -649,7 +661,7 @@ while ($true) {
   } catch {
     [Console]::Out.WriteLine((@{ error = $_.Exception.Message } | ConvertTo-Json -Compress)); [Console]::Out.Flush()
   }
-  Start-Sleep -Milliseconds 1000
+  Start-Sleep -Milliseconds 200
 }
 """
 
@@ -712,11 +724,14 @@ class MediaWatcher:
         self.art_id, self.art = 0, None
         self.sent_key = None
         self.next_push = 0.0
+        self.interval = MEDIA_KEEPALIVE  # Deskbuddy shortens it while its Music page shows
+        self.running = False
         self.next_start = 0.0
         self.failing = False
 
     def _start(self):
-        script = MEDIA_HELPER.replace("__CMD_FILE__", MEDIA_CMD_FILE.replace("'", "''"))
+        script = MEDIA_HELPER.replace("__CMD_FILE__", MEDIA_CMD_FILE.replace("'", "''")).replace(
+            "__PARENT_PID__", str(os.getpid()))
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self.proc = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
@@ -769,7 +784,7 @@ class MediaWatcher:
             return
         if not payload["title"] and self.sent_key is None:
             return  # nothing playing and nothing shown: no need to tell Deskbuddy
-        self.next_push = now + MEDIA_KEEPALIVE
+        self.next_push = now + self.interval
         if dry_run:
             print("Now playing:", json.dumps(payload))
             self.sent_key = key
@@ -777,13 +792,17 @@ class MediaWatcher:
         try:
             _, body = send(self.host, self.password, payload, path="/api/media")
             reply = json.loads(body or "{}")
+            poll_ms = reply.get("poll_ms")
+            if isinstance(poll_ms, int) and poll_ms > 0:
+                self.interval = min(max(poll_ms / 1000.0, 0.2), 60.0)
+                self.next_push = now + self.interval
             if reply.get("art") and art:
                 send_art(self.host, self.password, art_id, art)
             cmd = reply.get("cmd")
             if cmd in ("prev", "toggle", "next"):
                 with open(MEDIA_CMD_FILE, "w", encoding="ascii") as f:
                     f.write(cmd)
-                self.next_push = now + 1.5  # show the result soon
+                self.next_push = now + 0.4  # pick up the result soon
             self.sent_key = key
             if self.failing:
                 log("Now playing: sending again")
@@ -793,7 +812,18 @@ class MediaWatcher:
                 log(f"Now playing: could not send to {self.host}: {e}")
             self.failing = True
 
+    def run(self, dry_run=False):
+        """Ticks in its own thread, so the slow usage queries never hold it up."""
+        self.running = True
+        while self.running:
+            try:
+                self.tick(time.time(), dry_run)
+            except Exception as e:  # never let one bad reading stop Now playing
+                log(f"Now playing error: {e}")
+            time.sleep(0.1)
+
     def stop(self):
+        self.running = False
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
 
@@ -996,21 +1026,18 @@ def run_push(args):
     if pc and args.dry_run:
         time.sleep(1)  # CPU load is measured between two readings
     next_push = 0.0
+    if media:
+        threading.Thread(target=media.run, args=(args.dry_run,), daemon=True).start()
     try:
-        _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, media, next_push)
+        _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, next_push)
     finally:
         if media:
             media.stop()
 
 
-def _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, media, next_push):
+def _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, next_push):
     while True:
         now = time.time()
-        if media:
-            try:
-                media.tick(now, args.dry_run)
-            except Exception as e:  # never let Now playing stop the other pushes
-                log(f"Now playing error: {e}")
         if pc:
             try:
                 pc.tick(now, args.dry_run)
@@ -1029,8 +1056,6 @@ def _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, media, nex
             time.sleep(1)
         else:
             wake = next_push if not pc else min(next_push, pc.next)
-            if media:
-                wake = min(wake, time.time() + 1)
             time.sleep(max(0.0, wake - time.time()))
 
 

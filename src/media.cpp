@@ -30,6 +30,18 @@ bool artUploadAuthorized = false;
 
 char pendingCmd[8] = "";    // "prev", "toggle" or "next", sent with the next reply
 
+// After a tap the page shows the result at once; for a moment the PC can still
+// report the old state (the player hasn't reacted yet), which is ignored.
+constexpr unsigned long OPTIMISTIC_MS = 2500;
+unsigned long optimisticUntil = 0;
+bool optimisticPlaying = false;
+
+// The pressed button lights up briefly.
+constexpr unsigned long PRESS_MS = 250;
+int pressedButton = -1;     // 0 prev, 1 play/pause, 2 next
+unsigned long pressedUntil = 0;
+int drawnPressed = -1;
+
 bool authorized() {
   if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
     server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
@@ -170,6 +182,11 @@ void drawControls() {
   const int cy = CTRL_Y + CTRL_H / 2;
   const bool fresh = mediaFresh();
   uint16_t icon = fresh ? COL_TEXT : COL_STROKE;
+  // A tinted pill behind the button just pressed.
+  if (pressedButton >= 0 && millis() < pressedUntil) {
+    const int centres[3] = {52, 120, 188};
+    gfx->fillRoundRect(centres[pressedButton] - 30, cy - 26, 60, 52, 14, tint(COL_ACCENT, COL_PANEL, 70));
+  }
   // previous: bar + triangle
   int px = 52;
   gfx->fillRect(px - 10, cy - 8, 3, 16, icon);
@@ -228,8 +245,11 @@ void handleMediaPost() {
   next.artId = doc["art_id"] | 0u;
   next.receivedMs = millis();
   next.hasData = true;
-  if (strcmp(next.title, media.title) || strcmp(next.artist, media.artist) || strcmp(next.app, media.app)) {
-    trackVersion++;
+  bool newTrack = strcmp(next.title, media.title) || strcmp(next.artist, media.artist) || strcmp(next.app, media.app);
+  if (newTrack) trackVersion++;
+  if (millis() < optimisticUntil && !newTrack) {
+    if (next.playing == optimisticPlaying) optimisticUntil = 0;  // the player caught up
+    else next.playing = optimisticPlaying;
   }
   media = next;
 
@@ -238,6 +258,10 @@ void handleMediaPost() {
   reply["art"] = media.artId != 0 && media.artId != artIdLoaded;  // please send the art
   if (pendingCmd[0]) reply["cmd"] = pendingCmd;
   pendingCmd[0] = 0;
+  // How soon to push again: quickly while the Music page is on screen, so the
+  // buttons answer fast; otherwise only now and then.
+  bool watching = currentPage == PAGE_MUSIC && !sleepOff && !screensaverActive;
+  reply["poll_ms"] = watching ? MEDIA_POLL_FAST_MS : MEDIA_POLL_SLOW_MS;
   String out;
   serializeJson(reply, out);
   server.send(200, "application/json", out);
@@ -291,7 +315,9 @@ void drawMusicPageFull() {
 // progress bar once a second while playing.
 void updateMusicDynamic() {
   bool fresh = mediaFresh();
+  int pressed = millis() < pressedUntil ? pressedButton : -1;
   if (trackVersion != drawnTrack || fresh != drawnFresh || artIdLoaded != drawnArt || media.playing != drawnPlaying) {
+    drawnPressed = pressed;
     drawTrackCard();
     drawControls();
     drawnTrack = trackVersion;
@@ -301,6 +327,10 @@ void updateMusicDynamic() {
     drawnSecond = positionNow();
     return;
   }
+  if (pressed != drawnPressed) {
+    drawnPressed = pressed;
+    drawControls();
+  }
   if (fresh && media.playing && positionNow() != drawnSecond) {
     drawnSecond = positionNow();
     drawProgress();
@@ -309,13 +339,20 @@ void updateMusicDynamic() {
 
 bool handleMusicTouch(int x, int y) {
   if (currentPage != PAGE_MUSIC || y < CTRL_Y || y >= CTRL_Y + CTRL_H || !mediaFresh()) return false;
-  const char* cmd = x < 80 ? "prev" : x < 160 ? "toggle" : "next";
-  strlcpy(pendingCmd, cmd, sizeof(pendingCmd));
-  if (!strcmp(cmd, "toggle")) {
-    // Show the change at once; the PC's next push confirms it.
+  pressedButton = x < 80 ? 0 : x < 160 ? 1 : 2;
+  pressedUntil = millis() + PRESS_MS;
+  const char* cmds[3] = {"prev", "toggle", "next"};
+  strlcpy(pendingCmd, cmds[pressedButton], sizeof(pendingCmd));
+  // Show the result at once; the PC's pushes confirm it.
+  if (pressedButton == 1) {
     media.posSec = positionNow();
-    media.receivedMs = millis();
     media.playing = !media.playing;
+    optimisticPlaying = media.playing;
+    optimisticUntil = millis() + OPTIMISTIC_MS;
+  } else {
+    media.posSec = 0;  // a new track (or the start of this one)
   }
+  media.receivedMs = millis();
+  updateMusicDynamic();
   return true;
 }

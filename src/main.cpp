@@ -156,6 +156,13 @@ void loop() {
     }
   }
 
+  // The Music page redraws as soon as a push or a tap changes it, not just
+  // on the once-a-second tick (cheap when nothing changed).
+  if (currentPage == PAGE_MUSIC && lastDrawnPage == PAGE_MUSIC && !pageDirty && !alertDialogOpen && !focusMenuOpen &&
+      !screensaverActive) {
+    updateMusicDynamic();
+  }
+
   maybeStartScreensaver();
   if (screensaverActive) {
     screensaverFrame();
