@@ -147,6 +147,31 @@ The folder is also a PlatformIO project ([platformio.ini](platformio.ini)). It i
 
 Run `pio` from PowerShell, Command Prompt or VS Code. Git Bash isn't supported by the ESP32 tool installer.
 
+### Building with more free memory
+
+Every secure connection (the printer, the weather, electricity prices) reserves memory for sending that Deskbuddy never uses. The **lowmem** build compiles the ESP32 framework with a smaller reservation, which frees about 12 KB for each open connection. Everything else is the same, and it installs the same way. It's worth using if you have the printer connected, or if `/api/trace` (section 9) shows the lowest free memory close to zero.
+
+On Windows, run this in PowerShell from the Deskbuddy folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build_lowmem.ps1
+```
+
+On macOS or Linux (not tested):
+
+```bash
+PLATFORMIO_CORE_DIR=~/.deskbuddy/lowmem/.platformio pio run -e lowmem
+```
+
+The firmware is `.pio/build/lowmem/firmware.bin`. Upload it over WiFi (section 10).
+
+- The first build downloads its own copy of the ESP32 tools and compiles the framework, which can take 10 minutes or more. Later builds are about as quick as normal ones
+- PlatformIO only keeps the output of one of the two builds, so switching between them deletes the other `firmware.bin` and recompiles Deskbuddy (a minute or two, not the framework)
+- The tools take several GB in a `dbx` folder at the top of the drive Deskbuddy is on (`.deskbuddy/lowmem` in your home folder with the macOS and Linux command). They're separate because compiling the framework replaces the installed one, which would affect your other ESP32 projects. Don't run `pio run -e lowmem` without the script or the setting above
+- To keep the tools somewhere else on Windows, add `-ToolsDir C:\abc` to the command, with a short path. With a long one the build stops with *The command line is too long*
+- If a build fails in a way you can't explain, delete that folder and `sdkconfig.defaults` in the Deskbuddy folder, then build again
+- Arduino IDE can't do this; it always uses the standard framework
+
 ## 8. First Boot and WiFi Setup
 
 On the first boot, Deskbuddy has no WiFi saved, so it opens its own setup network. The screen shows these steps:
