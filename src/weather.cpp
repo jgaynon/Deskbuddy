@@ -108,9 +108,11 @@ void ensureWeather() {
   bool missing = isnan(tempC) || isnan(tempMinC) || isnan(tempMaxC) || isnan(precipMm) ||
                  isnan(windSpeedMs) || isnan(windDirectionDeg) || isnan(uvIndex) ||
                  sunriseMin < 0 || sunsetMin < 0;
-  if ((missing || (nowT - lastWeatherFetch) > (time_t)WEATHER_INTERVAL_SEC) &&
+  static time_t retryAt = 0;
+  if ((missing || (nowT - lastWeatherFetch) > (time_t)WEATHER_INTERVAL_SEC) && nowT >= retryAt &&
       WiFi.status() == WL_CONNECTED) {
     if (fetchWeather()) dataDirty = true;
+    else retryAt = nowT + FETCH_RETRY_SEC;
   }
 }
 
@@ -147,8 +149,10 @@ bool fetchKpIndex() {
 
 void ensureKpIndex() {
   time_t nowT = time(nullptr);
-  if ((isnan(kpIndex) || (nowT - lastKpFetch) > (time_t)KP_INTERVAL_SEC) &&
+  static time_t retryAt = 0;
+  if ((isnan(kpIndex) || (nowT - lastKpFetch) > (time_t)KP_INTERVAL_SEC) && nowT >= retryAt &&
       WiFi.status() == WL_CONNECTED) {
     if (fetchKpIndex()) dataDirty = true;
+    else retryAt = nowT + FETCH_RETRY_SEC;
   }
 }

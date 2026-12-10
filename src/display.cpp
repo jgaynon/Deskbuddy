@@ -293,6 +293,7 @@ void beginSprite(TFT_eSprite& spr, int w, int h) {
   if (!spr.createSprite(w, h)) {
     spriteAllocFailed = true;
     spriteAllocFailures++;
+    memTrace(TRACE_CARD, "card", w * h * 2);
     return;
   }
   spr.fillSprite(COL_BG);

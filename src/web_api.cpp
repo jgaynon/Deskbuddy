@@ -253,14 +253,20 @@ void handleInfoGet() {
   doc["ota_state"] = otaImageState();
   doc["partition"] = esp_ota_get_running_partition()->label;
   doc["updates_enabled"] = devicePassword.length() > 0;
-  doc["free_heap"] = ESP.getFreeHeap();
-  doc["largest_free_block"] = ESP.getMaxAllocHeap();
-  doc["min_free_heap"] = ESP.getMinFreeHeap();
+  // Not ESP.getFreeHeap(): that also counts ~46 KB of instruction memory, which
+  // can't hold ordinary data.
+  MemNow mem = memNow();
+  doc["free_heap"] = mem.freeBytes;
+  doc["largest_free_block"] = mem.largestBlock;
+  doc["min_free_heap"] = memLowest();
   JsonObject diag = doc["diagnostics"].to<JsonObject>();
   diag["fetcher_stack_free"] = fetcherStackFree();
   diag["loop_stack_free"] = uxTaskGetStackHighWaterMark(nullptr);
   diag["mqtt_largest_message"] = printerLargestMessage;
   doc["wifi_rssi"] = WiFi.RSSI();
+  JsonObject events = doc["event_log"].to<JsonObject>();
+  events["count"] = eventLogCount();
+  events["flash_saves"] = eventLogSaves();
 
   JsonObject data = doc["data"].to<JsonObject>();
   data["temp_c"] = tempC;  // NAN is sent as null
@@ -441,7 +447,8 @@ void sendSpriteAsBmp(TFT_eSprite& spr) {
 
 // GET /api/screen: the whole screen as a BMP. The display can't be read back,
 // so the page is drawn again, a strip at a time, into a small sprite.
-// Optional: page=home|notes|status|energy|log|music, screen=1..N, overlay=timer|alert|boot|rain.
+// Optional: page=home|notes|status|energy|log|music, screen=1..N, overlay=timer|alert|boot|rain|log
+// (log: the event log with example events).
 void handleScreenshot() {
   const int STRIP_H = 32;
   Page savedPage = currentPage;
@@ -479,7 +486,10 @@ void handleScreenshot() {
     applyTextColorByKey(server.hasArg("text") ? server.arg("text") : savedTextKey);
     if (server.hasArg("pattern")) bgPattern = constrain((int)server.arg("pattern").toInt(), 0, 2);
   }
-  if (overlay == "timer") {
+  if (overlay == "log") {
+    currentPage = PAGE_LOG;
+    eventLogPreview(true);
+  } else if (overlay == "timer") {
     currentPage = PAGE_HOME;
     focusMenuOpen = true;
   } else if (overlay == "alert" && !alertDialogOpen) {
@@ -563,6 +573,7 @@ void handleScreenshot() {
   currentScreen = savedScreen;
   focusMenuOpen = savedMenu;
   alertDialogOpen = savedAlert;
+  eventLogPreview(false);
   strlcpy(alertTitle, savedTitle, sizeof(alertTitle));
   strlcpy(alertDetail, savedDetail, sizeof(alertDetail));
   if (!alertDialogOpen) setBacklight(sleepOff ? BL_OFF : sleepDimmed ? BL_DIM : BL_FULL);
@@ -602,6 +613,7 @@ void handleWidgetPreview() {
 void setupWebServer() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/info", HTTP_GET, handleInfoGet);
+  server.on("/api/trace", HTTP_GET, handleTraceGet);
   server.on("/api/widget", HTTP_GET, handleWidgetPreview);
   server.on("/api/screen", HTTP_GET, handleScreenshot);
   registerWebStyleRoutes();

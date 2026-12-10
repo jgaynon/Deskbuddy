@@ -20,9 +20,11 @@ struct MediaStatus {
 MediaStatus media = {};
 uint32_t trackVersion = 0;  // goes up when the track (or app) changes
 
-// The album art, native byte order. Static on purpose: taken from the heap,
-// these 12.8 KB came out of the one large free block that HTTPS fetches need.
-uint16_t art[MEDIA_ART_SIZE * MEDIA_ART_SIZE];
+// The album art, native byte order. It lives in spare instruction memory, which
+// nothing else can use: it only allows reads and writes of whole 32-bit words,
+// so it is filled and drawn through the two helpers below.
+constexpr size_t ART_BYTES = MEDIA_ART_SIZE * MEDIA_ART_SIZE * 2;
+uint32_t* art = nullptr;
 uint32_t artIdLoaded = 0;   // which art `art` holds; 0 = none
 size_t artReceived = 0;
 uint32_t artUploadId = 0;
@@ -79,17 +81,39 @@ bool drawnFresh = false;
 uint32_t drawnArt = 0;
 uint32_t drawnSecond = 0;
 
+bool allocateArt() {
+  if (!art) art = (uint32_t*)heap_caps_malloc(ART_BYTES, MALLOC_CAP_32BIT | MALLOC_CAP_EXEC);
+  return art;
+}
+
+void writeArt(size_t at, const uint8_t* data, size_t count) {
+  for (size_t i = 0; i < count; i++, at++) {
+    int shift = (at % 4) * 8;
+    art[at / 4] = (art[at / 4] & ~(0xFFUL << shift)) | ((uint32_t)data[i] << shift);
+  }
+}
+
+void readArtRow(int row, uint32_t* out) {
+  constexpr int WORDS = MEDIA_ART_SIZE / 2;  // two pixels each
+  for (int i = 0; i < WORDS; i++) out[i] = art[row * WORDS + i];
+}
+
 // Draws the art from RAM, or a record as a stand-in.
 void drawArt() {
   if (artIdLoaded && artIdLoaded == media.artId) {
-    if (gfx == &tft) {
-      tft.pushImage(ART_X, ART_Y, MEDIA_ART_SIZE, MEDIA_ART_SIZE, art);  // tft swaps bytes (setSwapBytes(true) at start)
-    } else {
-      // pushImage isn't virtual: a screenshot strip must be called as a sprite.
-      TFT_eSprite* spr = static_cast<TFT_eSprite*>(gfx);
-      spr->setSwapBytes(true);
-      spr->pushImage(ART_X, ART_Y, MEDIA_ART_SIZE, MEDIA_ART_SIZE, art);
-      spr->setSwapBytes(false);
+    uint32_t words[MEDIA_ART_SIZE / 2];
+    uint16_t* pixels = reinterpret_cast<uint16_t*>(words);
+    for (int row = 0; row < MEDIA_ART_SIZE; row++) {
+      readArtRow(row, words);
+      if (gfx == &tft) {
+        tft.pushImage(ART_X, ART_Y + row, MEDIA_ART_SIZE, 1, pixels);  // tft swaps bytes (setSwapBytes(true) at start)
+      } else {
+        // pushImage isn't virtual: a screenshot strip must be called as a sprite.
+        TFT_eSprite* spr = static_cast<TFT_eSprite*>(gfx);
+        spr->setSwapBytes(true);
+        spr->pushImage(ART_X, ART_Y + row, MEDIA_ART_SIZE, 1, pixels);
+        spr->setSwapBytes(false);
+      }
     }
     return;
   }
@@ -271,19 +295,18 @@ void handleMediaPost() {
 // written straight into the buffer, so it never sits in memory twice.
 void handleMediaArtUpload() {
   HTTPUpload& upload = server.upload();
-  const size_t size = MEDIA_ART_SIZE * MEDIA_ART_SIZE * 2;
   if (upload.status == UPLOAD_FILE_START) {
     artUploadAuthorized = devicePassword.length() == 0 || server.authenticate(OTA_USER, devicePassword.c_str());
     artReceived = 0;
     artUploadId = strtoul(server.arg("id").c_str(), nullptr, 10);
     artIdLoaded = 0;  // half-written until the end
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (!artUploadAuthorized) return;
-    size_t n = min(upload.currentSize, size - artReceived);
-    memcpy((uint8_t*)art + artReceived, upload.buf, n);
+    if (!artUploadAuthorized || !allocateArt()) return;
+    size_t n = min(upload.currentSize, ART_BYTES - artReceived);
+    writeArt(artReceived, upload.buf, n);
     artReceived += n;
   } else if (upload.status == UPLOAD_FILE_END) {
-    if (artUploadAuthorized && artReceived == size) artIdLoaded = artUploadId;
+    if (artUploadAuthorized && artReceived == ART_BYTES) artIdLoaded = artUploadId;
   }
 }
 

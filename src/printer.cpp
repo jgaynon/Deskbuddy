@@ -42,6 +42,7 @@ bool sawActiveJob = false;
 bool alertPending = false;
 char pendingTitle[24] = "";
 char pendingDetail[48] = "";
+EventKind pendingKind = EV_ALERT;
 
 void setProblem(const char* text) {
   lockData();
@@ -69,7 +70,9 @@ void noteStateChange(const char* state, const char* job) {
     // Only after we saw the job running, so a print that finished before
     // Deskbuddy started doesn't raise an alert.
     lockData();
-    strlcpy(pendingTitle, strcmp(state, "FINISH") == 0 ? "Print finished" : "Print failed", sizeof(pendingTitle));
+    bool finished = strcmp(state, "FINISH") == 0;
+    strlcpy(pendingTitle, finished ? "Print finished" : "Print failed", sizeof(pendingTitle));
+    pendingKind = finished ? EV_OK : EV_ALERT;
     strlcpy(pendingDetail, job[0] ? job : "3D printer", sizeof(pendingDetail));
     alertPending = true;
     unlockData();
@@ -133,7 +136,10 @@ void connectPrinter() {
 
   char clientId[24];
   snprintf(clientId, sizeof(clientId), "deskbuddy-%06lx", (unsigned long)(ESP.getEfuseMac() & 0xFFFFFF));
-  if (!mqtt.connect(clientId, "bblp", activeCode)) {
+  MemNow before = memNow();
+  bool connected = mqtt.connect(clientId, "bblp", activeCode);
+  memTraceFrom(before, TRACE_CONNECT, "printer", mqtt.state());
+  if (!connected) {
     int rc = mqtt.state();
     setProblem(rc == MQTT_CONNECT_BAD_CREDENTIALS || rc == MQTT_CONNECT_UNAUTHORIZED ? "Access code refused"
                                                                                      : "Can't connect");
@@ -229,12 +235,13 @@ void printerService() {
   if ((long)(millis() - nextAttemptMs) >= 0) connectPrinter();
 }
 
-bool takePrinterAlert(char* title, size_t titleSize, char* detail, size_t detailSize) {
+bool takePrinterAlert(char* title, size_t titleSize, char* detail, size_t detailSize, EventKind& kind) {
   lockData();
   bool pending = alertPending;
   if (pending) {
     strlcpy(title, pendingTitle, titleSize);
     strlcpy(detail, pendingDetail, detailSize);
+    kind = pendingKind;
     alertPending = false;
   }
   unlockData();

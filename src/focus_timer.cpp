@@ -50,8 +50,8 @@ void dismissAlertDialog() {
 
 // Full-screen pop-up (timer done, print finished...). Closes on a tap or after
 // ALERT_DIALOG_MS.
-void openAlertDialog(const char* title, const char* detail) {
-  logEvent(EV_ALERT, detail[0] ? "%s: %s" : "%s", title, detail);
+void openAlertDialog(const char* title, const char* detail, EventKind kind) {
+  logEvent(kind, detail[0] ? "%s: %s" : "%s", title, detail);
   strlcpy(alertTitle, title, sizeof(alertTitle));
   strlcpy(alertDetail, detail, sizeof(alertDetail));
   alertDialogOpen = true;
@@ -62,7 +62,7 @@ void openAlertDialog(const char* title, const char* detail) {
 }
 
 void openTimerDoneDialog() {
-  openAlertDialog("Timer complete", formatElapsedText(focusDurationSec).c_str());
+  openAlertDialog("Timer complete", formatElapsedText(focusDurationSec).c_str(), EV_OK);
 }
 
 void updateFocusTimerState() {

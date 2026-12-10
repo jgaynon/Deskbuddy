@@ -99,6 +99,7 @@ constexpr uint32_t PROXMOX_INTERVAL_SEC = 30;
 constexpr uint32_t ZFS_INTERVAL_SEC = 5 * 60;
 constexpr uint32_t WEATHER_INTERVAL_SEC = 10 * 60;
 constexpr uint32_t KP_INTERVAL_SEC = 10 * 60;
+constexpr uint32_t FETCH_RETRY_SEC = 20;  // after a failed request
 
 // ---------------------------------------------------------------------------
 // Shared types

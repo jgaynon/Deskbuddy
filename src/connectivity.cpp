@@ -253,7 +253,11 @@ void onWiFiConnected() {
   logEvent(EV_OK, "WiFi connected, %s", WiFi.localIP().toString().c_str());
   if (!prefs.getBool("wifiSaved", false)) prefs.putBool("wifiSaved", true);
   startNetworkServices();
-  requestFetchAll();
+  // Not the first time: the fetch task starts with a full round of its own, and
+  // a second one right after would coincide with drawing the first page.
+  static bool reconnected = false;
+  if (reconnected) requestFetchAll();
+  reconnected = true;
   dataDirty = true;
   pageDirty = true;
 

@@ -18,9 +18,12 @@ int httpGetJson(const char* url, JsonDocument& doc, const char* authorization, c
   if (!started) return HTTPC_ERROR_CONNECTION_REFUSED;
   if (authorization) http.addHeader(authHeader, authorization);
 
+  MemNow before = memNow();
+  char host[17];
+  urlHost(url, host, sizeof(host));
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
-    Serial.printf("GET %s -> %d\n", url, code);
+    memTraceFrom(before, TRACE_FAIL, host, code);
     http.end();
     return code;
   }
@@ -30,8 +33,10 @@ int httpGetJson(const char* url, JsonDocument& doc, const char* authorization, c
     : deserializeJson(doc, http.getStream());
   http.end();
   if (err) {
-    Serial.printf("GET %s -> bad JSON: %s\n", url, err.c_str());
+    Serial.printf("%s: bad JSON: %s\n", host, err.c_str());
+    memTraceFrom(before, TRACE_FAIL, host, HTTP_JSON_BAD_REPLY - (int)err.code());  // -101 and down: ArduinoJson's reason
     return HTTP_JSON_BAD_REPLY;
   }
+  memTraceFrom(before, TRACE_GET, host, (int32_t)(millis() - before.ms));
   return HTTP_CODE_OK;
 }

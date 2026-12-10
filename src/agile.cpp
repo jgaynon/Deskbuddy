@@ -10,6 +10,7 @@ AgileStatus status = {};  // guarded by dataMutex
 CarbonStatus carbon = {};  // guarded by dataMutex
 volatile bool refreshRequested = true;
 time_t lastFetch = 0;
+bool retrySoon = false;  // the last request got no answer
 time_t lastCarbonFetch = 0;
 
 // "2026-11-30T22:30:00Z" -> Unix time.
@@ -58,6 +59,7 @@ bool fetchPrices(const IntegrationConfig& cfg) {
   f["payment_method"] = true;
   JsonDocument doc;
   int code = httpGetJson(url, doc, nullptr, &filter);
+  retrySoon = code < 0;
   if (code != HTTP_CODE_OK) {
     storeProblem(code == 404 ? "Tariff not found" : code < 0 ? "Can't reach Octopus" : "Octopus error");
     return false;
@@ -280,7 +282,9 @@ void ensureAgile() {
   if (!due) return;
   refreshRequested = false;
   lastFetch = now;
-  if (fetchPrices(cfg)) dataDirty = true;
+  fetchPrices(cfg);
+  if (retrySoon) lastFetch = now - AGILE_INTERVAL_SEC + FETCH_RETRY_SEC;
+  dataDirty = true;
 }
 
 const char* agileRegionName(char region) {

@@ -18,7 +18,8 @@ void waitForNtpTime() {
 void showPendingAlerts() {
   char title[sizeof(alertTitle)];
   char detail[sizeof(alertDetail)];
-  if (takePrinterAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
+  EventKind kind;
+  if (takePrinterAlert(title, sizeof(title), detail, sizeof(detail), kind)) openAlertDialog(title, detail, kind);
   else if (takePveAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
   else if (takeDiskAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
   else if (takeDownloadAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
@@ -26,6 +27,7 @@ void showPendingAlerts() {
 
 void setup() {
   Serial.begin(115200);
+  memTraceBegin();
   dataMutex = xSemaphoreCreateMutex();
 
   pinMode(BACKLIGHT_PIN, OUTPUT);
@@ -82,8 +84,10 @@ void setup() {
   setupWebServer();
   bootStepDone(step, BOOT_OK, String(DEVICE_HOSTNAME) + ".local");
 
+  memTrace(TRACE_MARK, "setup done");
   startBackgroundFetcher();  // weather, Kp, Proxmox and the printer, off the UI thread
   if (online) bootWaitForServices(7000);
+  memTrace(TRACE_MARK, "first page");
 
   pageDirty = true;
   dataDirty = true;
@@ -108,6 +112,7 @@ void loop() {
   handleAutoSleep();
   updatePixelShift();
   mediaHousekeeping();
+  eventLogHousekeeping();
 
   int tx = 0, ty = 0;
   if (touchNewPress(tx, ty)) {
