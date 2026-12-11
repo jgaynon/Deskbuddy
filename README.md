@@ -4,6 +4,10 @@ Deskbuddy turns a cheap ESP32 touchscreen into a small dashboard for your desk. 
 
 This is a fork of [LextZip/Deskbuddy](https://github.com/LextZip/Deskbuddy), where the project started.
 
+![Four Deskbuddy screens: the clock and weather, a 3D printer and home server, electricity prices, and the music player](docs/screens.png)
+
+*Screenshots from the device, filled with made-up data.*
+
 ## What it can do
 
 **Widgets.** Arrange them on up to four screens. Many of them turn into a history graph when you tap them.
