@@ -48,9 +48,13 @@ jobs:
 
       # The lowmem build compiles the ESP32 framework, which takes a while the first
       # time. Keeping the tools between runs makes later releases much quicker.
+      # sdkconfig.defaults has to come too: pioarduino reads its first line to tell
+      # whether the compiled framework matches, and compiles it again without it.
       - uses: actions/cache@v6
         with:
-          path: ~/.platformio
+          path: |
+            ~/.platformio
+            sdkconfig.defaults
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
           restore-keys: pio-${{ runner.os }}-
 
