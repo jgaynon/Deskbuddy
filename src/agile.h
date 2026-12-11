@@ -5,6 +5,7 @@
 constexpr const char* AGILE_DEFAULT_PRODUCT = "AGILE-24-10-01";
 constexpr int AGILE_MAX_SLOTS = 100;  // half-hour slots: up to ~2 days ahead
 constexpr uint32_t AGILE_INTERVAL_SEC = 10 * 60;
+constexpr int AGILE_CHEAP_SLOTS = 4;  // "the cheapest two hours"
 
 struct AgileSlot {
   time_t start;  // UTC
@@ -36,11 +37,17 @@ struct AgileSummary {
 AgileSummary agileSummary();
 bool agileConfigured();
 int agileSlotAt(const AgileStatus& s, time_t t);  // index of the slot containing t, or -1
+int agileCheapestWindow(const AgileStatus& s, int from, float& average);  // first slot, or -1
 uint16_t agilePriceColor(float pence);
 String agilePriceText(float pence);  // "23.7p"
 void ensureAgile();       // fetch task
 void agileRefreshNow();
 const char* agileRegionName(char region);
+
+// Pop-ups about cheap electricity (agile_alerts.cpp).
+void agileCheckAlerts(const AgileStatus& s, const IntegrationConfig& cfg, time_t now);  // fetch task, dataMutex held
+bool takeAgileAlert(char* title, size_t titleSize, char* detail, size_t detailSize, EventKind& kind);  // from loop()
+time_t agileCheapestStart();  // when the cheapest two hours start (or started); 0 = unknown
 
 // Grid carbon intensity (National Grid ESO, carbonintensity.org.uk) for the
 // same region as the Agile tariff: a forecast for each half hour of the next day.

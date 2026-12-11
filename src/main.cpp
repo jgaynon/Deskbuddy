@@ -14,8 +14,10 @@ void waitForNtpTime() {
 }
 
 // Shows a pending pop-up from the fetch task: print finished/failed, ZFS pool
-// problem, failing disk, failed download.
+// problem, failing disk, failed download, cheap electricity. One at a time: the
+// next waits until the one on screen is closed.
 void showPendingAlerts() {
+  if (alertDialogOpen) return;
   char title[sizeof(alertTitle)];
   char detail[sizeof(alertDetail)];
   EventKind kind;
@@ -23,6 +25,7 @@ void showPendingAlerts() {
   else if (takePveAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
   else if (takeDiskAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
   else if (takeDownloadAlert(title, sizeof(title), detail, sizeof(detail))) openAlertDialog(title, detail);
+  else if (takeAgileAlert(title, sizeof(title), detail, sizeof(detail), kind)) openAlertDialog(title, detail, kind);
 }
 
 void setup() {

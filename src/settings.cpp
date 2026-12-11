@@ -166,6 +166,10 @@ void loadIntegrations() {
   loadString("bblCode", cfg.bblCode, sizeof(cfg.bblCode));
   loadString("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion));
   loadString("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct));
+  cfg.agileAlerts = prefs.getBool("agAlerts", true);
+  cfg.agileAlertBelow = prefs.getChar("agBelow", 0);
+  cfg.agileQuietFrom = prefs.getUChar("agQuiet0", 22) % 24;
+  cfg.agileQuietTo = prefs.getUChar("agQuiet1", 7) % 24;
   loadString("phHost", cfg.piholeHost, sizeof(cfg.piholeHost));
   loadString("phPass", cfg.piholePassword, sizeof(cfg.piholePassword));
   loadString("scrHost", cfg.scrutinyHost, sizeof(cfg.scrutinyHost));
@@ -188,6 +192,10 @@ void saveIntegrations(const IntegrationConfig& cfg) {
   prefs.putString("bblCode", cfg.bblCode);
   prefs.putString("agRegion", cfg.agileRegion);
   prefs.putString("agProduct", cfg.agileProduct);
+  prefs.putBool("agAlerts", cfg.agileAlerts);
+  prefs.putChar("agBelow", cfg.agileAlertBelow);
+  prefs.putUChar("agQuiet0", cfg.agileQuietFrom);
+  prefs.putUChar("agQuiet1", cfg.agileQuietTo);
   prefs.putString("phHost", cfg.piholeHost);
   prefs.putString("phPass", cfg.piholePassword);
   prefs.putString("scrHost", cfg.scrutinyHost);

@@ -232,6 +232,27 @@ int agileSlotAt(const AgileStatus& s, time_t t) {
   return -1;
 }
 
+// The cheapest run of AGILE_CHEAP_SLOTS back-to-back slots from `from` on. Returns its
+// first index (or -1) and the average price.
+int agileCheapestWindow(const AgileStatus& s, int from, float& average) {
+  int best = -1;
+  float bestSum = 0;
+  for (int i = max(from, 0); i + AGILE_CHEAP_SLOTS <= s.count; i++) {
+    float sum = 0;
+    bool contiguous = true;
+    for (int k = 0; k < AGILE_CHEAP_SLOTS; k++) {
+      sum += s.slots[i + k].price;
+      if (k > 0 && s.slots[i + k].start != s.slots[i + k - 1].start + 1800) contiguous = false;
+    }
+    if (contiguous && (best < 0 || sum < bestSum)) {
+      best = i;
+      bestSum = sum;
+    }
+  }
+  average = best >= 0 ? bestSum / AGILE_CHEAP_SLOTS : 0;
+  return best;
+}
+
 uint16_t agilePriceColor(float p) {
   if (p <= 0.0f) return 0x5D9F;   // paid to use it: light blue
   if (p < 15.0f) return COL_GREEN;
@@ -241,6 +262,7 @@ uint16_t agilePriceColor(float p) {
 }
 
 String agilePriceText(float p) {
+  if (fabsf(p) < 0.05f) p = 0;  // not "-0.0p"
   return String(p, 1) + "p";
 }
 
@@ -267,6 +289,7 @@ void ensureAgile() {
     status.count -= over;
   }
   bool empty = status.count == 0;
+  if (configured) agileCheckAlerts(status, cfg, now);
   unlockData();
   if (!configured) return;
 

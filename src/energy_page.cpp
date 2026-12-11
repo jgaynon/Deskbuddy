@@ -13,19 +13,12 @@ constexpr int CARBON_H = 30;
 constexpr int CARD_X = 8;
 constexpr int CARD_W = 224;
 constexpr int CHART_PART_H = CHART_H / 2;  // drawn in two halves to keep sprites small
-constexpr int CHEAP_SLOTS = 4;             // two hours
 
 AgileStatus data;  // copies for drawing (too big for the stack)
 CarbonStatus carbonData;
 uint32_t cacheNow = 0;
 uint32_t cacheChart = 0;
 uint32_t cacheCarbon = 0;
-
-String timeOfDay(time_t t) {
-  struct tm tmLocal;
-  localtime_r(&t, &tmLocal);
-  return formatMinuteOfDay(tmLocal.tm_hour * 60 + tmLocal.tm_min);
-}
 
 // "15:00" / "3pm" for the chart's time axis ("15" when space is short).
 String hourLabel(time_t t, bool roomy) {
@@ -38,27 +31,6 @@ String hourLabel(time_t t, bool roomy) {
   char buf[8];
   snprintf(buf, sizeof(buf), roomy ? "%02d:00" : "%02d", tmLocal.tm_hour);
   return String(buf);
-}
-
-// The cheapest run of CHEAP_SLOTS back-to-back slots from `from` on. Returns its
-// first index (or -1) and the average price.
-int cheapestWindow(const AgileStatus& s, int from, float& average) {
-  int best = -1;
-  float bestSum = 0;
-  for (int i = max(from, 0); i + CHEAP_SLOTS <= s.count; i++) {
-    float sum = 0;
-    bool contiguous = true;
-    for (int k = 0; k < CHEAP_SLOTS; k++) {
-      sum += s.slots[i + k].price;
-      if (k > 0 && s.slots[i + k].start != s.slots[i + k - 1].start + 1800) contiguous = false;
-    }
-    if (contiguous && (best < 0 || sum < bestSum)) {
-      best = i;
-      bestSum = sum;
-    }
-  }
-  average = best >= 0 ? bestSum / CHEAP_SLOTS : 0;
-  return best;
 }
 
 void drawMessageCard(TFT_eSprite& spr, int w, int h, const char* label, const String& big, const String& detail) {
@@ -86,7 +58,7 @@ void drawNowCard(bool capture) {
     const AgileSlot& cur = data.slots[idx];
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(COL_DIM, COL_PANEL);
-    drawText(sprSmall, "Now, until " + timeOfDay(cur.start + 1800), 10, CARD_TITLE_Y, TEXT_CAPTION);
+    drawText(sprSmall, "Now, until " + formatTimeOfDay(cur.start + 1800), 10, CARD_TITLE_Y, TEXT_CAPTION);
     sprSmall.setTextColor(agilePriceColor(cur.price), COL_PANEL);
     String big = agilePriceText(cur.price);
     if (measureText(sprSmall, big, TEXT_DISPLAY) <= 140) drawText(sprSmall, big, 8, 18, TEXT_DISPLAY);
@@ -133,14 +105,14 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
 
   // Header: the cheapest two hours coming up.
   float average;
-  int cheap = cheapestWindow(data, idx, average);
+  int cheap = agileCheapestWindow(data, idx, average);
   spr.setTextDatum(TL_DATUM);
   spr.setTextColor(COL_DIM, COL_PANEL);
   drawText(spr, "Cheapest 2 hours", 10, Y(CARD_TITLE_Y), TEXT_CAPTION);
   spr.setTextDatum(TR_DATUM);
   drawText(spr, "Average", w - 10, Y(CARD_TITLE_Y), TEXT_CAPTION);
   if (cheap >= 0) {
-    String window = timeOfDay(data.slots[cheap].start) + " - " + timeOfDay(data.slots[cheap].start + CHEAP_SLOTS * 1800);
+    String window = formatTimeOfDay(data.slots[cheap].start) + " - " + formatTimeOfDay(data.slots[cheap].start + AGILE_CHEAP_SLOTS * 1800);
     spr.setTextDatum(TL_DATUM);
     spr.setTextColor(COL_TEXT, COL_PANEL);
     drawText(spr, window, 10, Y(19), TEXT_BODY);
@@ -189,7 +161,7 @@ void drawChartInto(TFT_eSprite& spr, int offsetY) {
   // The cheapest window, underlined.
   if (cheap >= 0) {
     int x0 = plotX + (int)((cheap - idx) * slotW);
-    int x1 = plotX + (int)((cheap - idx + CHEAP_SLOTS) * slotW);
+    int x1 = plotX + (int)((cheap - idx + AGILE_CHEAP_SLOTS) * slotW);
     spr.fillRect(x0, Y(plotY + plotH + 2), max(2, x1 - x0 - 1), 2, COL_GREEN);
   }
 
@@ -250,7 +222,7 @@ void drawCarbonCard() {
       sprSmall.setTextDatum(TR_DATUM);
       sprSmall.setTextColor(COL_DIM, COL_PANEL);
       // "Greenest 4:00 AM", or just the time when a long index name ("Moderate") leaves no room.
-      String when = timeOfDay(carbonData.slots[best].start);
+      String when = formatTimeOfDay(carbonData.slots[best].start);
       String text = "Greenest " + when;
       if (w - 10 - measureText(sprSmall, text, TEXT_CAPTION) < leftEnd) text = when;
       drawText(sprSmall, text, w - 10, 13, TEXT_CAPTION);

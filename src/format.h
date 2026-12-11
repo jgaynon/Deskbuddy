@@ -12,6 +12,7 @@ bool use12HourClock();
 String formatClockParts(const struct tm& tmValue, bool withSeconds);
 String formatDateParts(const struct tm& tmValue);
 String formatMinuteOfDay(int minOfDay);
+String formatTimeOfDay(time_t t);  // local time
 String tempText();
 String formatDisplayTemp(float value);
 String tempRangeText();

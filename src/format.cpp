@@ -78,6 +78,12 @@ String formatMinuteOfDay(int minOfDay) {
   return String(buf);
 }
 
+String formatTimeOfDay(time_t t) {
+  struct tm tmLocal;
+  localtime_r(&t, &tmLocal);
+  return formatMinuteOfDay(tmLocal.tm_hour * 60 + tmLocal.tm_min);
+}
+
 String tempText() {
   if (isnan(tempC)) return unitKey == "imperial" ? "--.-°F" : "--.-°C";
 

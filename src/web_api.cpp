@@ -376,6 +376,7 @@ void handleInfoGet() {
   if (agile.problem[0]) ag["problem"] = agile.problem;
   ag["slots"] = agile.count;
   if (!isnan(agile.nowPrice)) ag["now_p"] = agile.nowPrice;
+  if (time_t cheapest = agileCheapestStart()) ag["cheapest_start"] = (uint32_t)cheapest;
   ag["carbon_slots"] = agile.carbonCount;
   if (agile.carbonProblem[0]) ag["carbon_problem"] = agile.carbonProblem;
   if (agile.carbonNow >= 0) ag["carbon_g"] = agile.carbonNow;

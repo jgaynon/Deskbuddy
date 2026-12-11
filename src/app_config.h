@@ -80,9 +80,9 @@ constexpr int TIMER_MENU_X = 20;
 constexpr int TIMER_MENU_Y = 68;
 constexpr int TIMER_MENU_W = 200;
 constexpr int TIMER_MENU_H = 194;
-constexpr int ALERT_X = 26;
+constexpr int ALERT_X = 10;
 constexpr int ALERT_Y = 92;
-constexpr int ALERT_W = 188;
+constexpr int ALERT_W = 220;
 constexpr int ALERT_H = 108;
 constexpr int PAGE_ROW1_Y = 42;
 constexpr int PAGE_ROW2_Y = 120;
@@ -152,6 +152,7 @@ struct ScreenConfig {
 
 // Connections to other devices on the network. Secrets never leave the device:
 // the settings page only shows whether they are set.
+constexpr int8_t AGILE_BELOW_OFF = -100;
 struct IntegrationConfig {
   char pveHost[64];     // Proxmox VE, e.g. 192.168.1.10 or pve.lan:8006
   char pveNode[32];     // optional; empty = first node
@@ -163,6 +164,10 @@ struct IntegrationConfig {
   char bblCode[16];     // LAN access code (shown on the printer)
   char agileRegion[2];  // Octopus Agile region letter A-P; empty = off
   char agileProduct[28];  // empty = AGILE_DEFAULT_PRODUCT
+  bool agileAlerts;       // pop up about the cheapest two hours
+  int8_t agileAlertBelow;  // pop up at this price or less, pence; AGILE_BELOW_OFF = don't
+  uint8_t agileQuietFrom;  // no price pop-ups from this hour...
+  uint8_t agileQuietTo;    // ...until this one; the same = no quiet hours
   char piholeHost[64];    // Pi-hole address, e.g. 192.168.1.2; empty = off
   char piholePassword[64];  // optional: Pi-hole password or app password
   char scrutinyHost[64];  // Scrutiny web address, e.g. 192.168.1.20:8080

@@ -410,6 +410,16 @@ The Energy page shows:
 
 Prices are coloured: blue when Octopus pays you to use electricity, then green under 15p, yellow under 25p, orange under 35p, and red from 35p. Deskbuddy checks for new prices every 10 minutes. **Tariff not found** means the product code or region is wrong.
 
+### Price pop-ups
+
+Deskbuddy can tell you about cheap electricity. Set this up under **Integrations > Octopus Agile**:
+
+- **Pop up when new prices come out, and when the cheapest two hours start** (on by default): around 4 pm, when the next day's prices are published, a pop-up says when the cheapest two hours in a row are and their average price. Another one shows when they start
+- **Alert price:** a pop-up shows when the price drops to this many pence or less, and until when it stays there. It starts at 0, which means only when electricity is free or you're paid to use it. Agile prices change a lot through the year, so look at the chart for a few days before choosing a number. Leave it empty to turn it off
+- **Quiet from / until** (10 pm to 7 am by default): no price pop-ups between these times. If electricity is still cheap when they end, the pop-up shows then. Choose the same time twice for no quiet hours
+
+The cheapest hours are often in the middle of the night, so with quiet hours on, the 4 pm pop-up is usually the one to act on. Pop-ups close after a minute and stay in the event log. Prices that were already out when Deskbuddy started aren't announced.
+
 ## 14. Troubleshooting
 
 ### The display stays black or white

@@ -202,7 +202,23 @@ void printIntegrationsPanel(Print& page) {
   page.print("</select></div>");
   page.printf("<div><label class='label'>Product code</label><input name='agProduct' maxlength='27' placeholder='%s' value='%s'></div>",
               AGILE_DEFAULT_PRODUCT, htmlEscape(cfg.agileProduct).c_str());
-  page.print("</div><div class='muted' style='margin-top:8px;'>Leave the product code empty unless Octopus moves you to a newer Agile tariff.</div></div>");
+  page.print("</div><div class='muted' style='margin-top:8px;'>Leave the product code empty unless Octopus moves you to a newer Agile tariff.</div>");
+  page.printf("<label class='check' style='margin-top:14px;'><input type='checkbox' name='agAlerts' value='1'%s>Pop up when new prices come out, and when the cheapest two hours start</label>",
+              cfg.agileAlerts ? " checked" : "");
+  page.print("<div class='grid-3' style='margin-top:12px;'>");
+  page.print("<div><label class='label'>Alert price (p)</label><input type='number' name='agBelow' min='-99' max='99' step='1' placeholder='Off' value='");
+  if (cfg.agileAlertBelow != AGILE_BELOW_OFF) page.print((int)cfg.agileAlertBelow);
+  page.print("'></div>");
+  auto hourSelect = [&page](const char* label, const char* name, int selected) {
+    page.printf("<div><label class='label'>%s</label><select name='%s'>", label, name);
+    for (int h = 0; h < 24; h++) {
+      page.printf("<option value='%d'%s>%s</option>", h, h == selected ? " selected" : "", formatMinuteOfDay(h * 60).c_str());
+    }
+    page.print("</select></div>");
+  };
+  hourSelect("Quiet from", "agQuiet0", cfg.agileQuietFrom);
+  hourSelect("Quiet until", "agQuiet1", cfg.agileQuietTo);
+  page.print("</div><div class='muted' style='margin-top:8px;'>Also pops up when the price drops to the alert price or less: 0 means only when electricity is free or you're paid to use it, empty means off. Nothing about prices pops up in the quiet hours; choose the same time twice for none.</div></div>");
 
   page.print("</div></div>");
 }
@@ -557,6 +573,14 @@ void handleSave() {
       if (isalnum((unsigned char)c) || c == '-') cfg.agileProduct[out++] = c;
     }
     cfg.agileProduct[out] = 0;
+  }
+  if (server.hasArg("agRegion")) {  // an unticked checkbox isn't sent
+    cfg.agileAlerts = server.hasArg("agAlerts");
+    String below = server.arg("agBelow");
+    below.trim();
+    cfg.agileAlertBelow = below.length() ? constrain((int)below.toInt(), -99, 99) : AGILE_BELOW_OFF;
+    cfg.agileQuietFrom = constrain((int)server.arg("agQuiet0").toInt(), 0, 23);
+    cfg.agileQuietTo = constrain((int)server.arg("agQuiet1").toInt(), 0, 23);
   }
   takeField("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret), true);
   lockData();
