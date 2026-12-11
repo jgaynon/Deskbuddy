@@ -1,12 +1,26 @@
-# Deskbuddy
+<p align="center">
+  <img src="docs/banner.png" alt="Deskbuddy: a tiny dashboard for your desk" width="100%">
+</p>
+
+<p align="center">
+  <a href="#what-you-need"><img alt="Board: ESP32-2432S028R" src="https://img.shields.io/badge/board-ESP32--2432S028R-00c8d7?style=flat-square&labelColor=0b1220"></a>
+  <a href="SETUP_GUIDE.md#building-with-platformio"><img alt="Built with PlatformIO" src="https://img.shields.io/badge/built%20with-PlatformIO-ff2bd6?style=flat-square&labelColor=0b1220"></a>
+  <a href="SETUP_GUIDE.md#10-firmware-updates-over-wifi-ota"><img alt="Updates over WiFi" src="https://img.shields.io/badge/updates-over%20WiFi-00c8d7?style=flat-square&labelColor=0b1220"></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-ff2bd6?style=flat-square&labelColor=0b1220"></a>
+</p>
+
+<p align="center">
+  <a href="#getting-started"><b>Getting started</b></a> &nbsp;·&nbsp;
+  <a href="#what-it-can-do"><b>What it can do</b></a> &nbsp;·&nbsp;
+  <a href="#make-it-yours"><b>Make it yours</b></a> &nbsp;·&nbsp;
+  <a href="SETUP_GUIDE.md"><b>Setup guide</b></a>
+</p>
 
 Deskbuddy turns a cheap ESP32 touchscreen into a small dashboard for your desk. It shows the time and weather, and can keep an eye on your 3D printer, home server, PC and electricity prices. You set it up from a web page on your own network, so there's normally no code to edit.
 
-This is a fork of [LextZip/Deskbuddy](https://github.com/LextZip/Deskbuddy), where the project started.
-
 ![Four Deskbuddy screens: the clock and weather, a 3D printer and home server, electricity prices, and the music player](docs/screens.png)
 
-*Screenshots from the device, filled with made-up data.*
+<p align="center"><sub>Real screenshots from the device, filled with made-up data.</sub></p>
 
 ## What it can do
 
@@ -29,7 +43,15 @@ This is a fork of [LextZip/Deskbuddy](https://github.com/LextZip/Deskbuddy), whe
 
 **Pop-ups** when a print finishes or fails, a disk or ZFS pool has a problem, a download fails, or electricity is cheap.
 
-**Also:** themes and accent colours, a digital-rain screensaver, burn-in protection, and updates over WiFi that go back to the previous version if the new one crashes.
+**Also:** a digital-rain screensaver, burn-in protection, and updates over WiFi that go back to the previous version if the new one crashes.
+
+![Four more Deskbuddy screens: history graphs, the focus timer menu, the start-up screen and the digital-rain screensaver](docs/screens-more.png)
+
+## Make it yours
+
+Choose from 11 themes and 15 accent colours, add a faint grid or scanlines behind the cards, and put any widget on any screen. It's all on the web page.
+
+![Deskbuddy in four colour schemes: neon with magenta, neon with acid green, coffee with amber, and forest with mint](docs/themes.png)
 
 ## What you need
 
@@ -71,7 +93,7 @@ The [setup guide](SETUP_GUIDE.md) covers everything in detail:
 
 ## Credits and licence
 
-Deskbuddy was created by [LextZip](https://github.com/LextZip) and is released under the [MIT licence](LICENSE).
+This is a fork of [LextZip/Deskbuddy](https://github.com/LextZip/Deskbuddy), where the project started. Deskbuddy was created by [LextZip](https://github.com/LextZip) and is released under the [MIT licence](LICENSE).
 
 - Weather: [Open-Meteo](https://open-meteo.com)
 - Kp index: [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov)
