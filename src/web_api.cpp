@@ -21,11 +21,11 @@ String simplePage(const String& title, const String& body) {
 bool requireDevicePassword() {
   if (devicePassword.length() == 0) {
     server.send(403, "text/html; charset=utf-8", simplePage("Updates off",
-      "<h1>Firmware updates are off</h1><p>Set a device password in the Deskbuddy settings first.</p><p><a href='/'>Back to settings</a></p>"));
+      "<h1>Firmware updates are off</h1><p>Set a device password in the Ghostlight settings first.</p><p><a href='/'>Back to settings</a></p>"));
     return false;
   }
   if (!server.authenticate(OTA_USER, devicePassword.c_str())) {
-    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    server.requestAuthentication(BASIC_AUTH, "Ghostlight", "Device password required");
     return false;
   }
   return true;
@@ -36,8 +36,8 @@ void handleUpdatePage() {
 
   String body;
   body += "<h1>Firmware update</h1>";
-  body += "<p>Upload a compiled Deskbuddy <b>.bin</b> file. In Arduino IDE use <i>Sketch &gt; Export Compiled Binary</i>. ";
-  body += "Deskbuddy restarts by itself when the upload finishes. Your settings are kept.</p>";
+  body += "<p>Upload a compiled Ghostlight <b>.bin</b> file. In Arduino IDE use <i>Sketch &gt; Export Compiled Binary</i>. ";
+  body += "Ghostlight restarts by itself when the upload finishes. Your settings are kept.</p>";
   body += "<form id='f' method='POST' action='/update' enctype='multipart/form-data'>";
   body += "<input type='file' name='firmware' accept='.bin' required>";
   body += "<button type='submit'>Upload and install</button>";
@@ -107,7 +107,7 @@ void handleUpdateDone() {
   }
 
   logEvent(EV_OK, "Firmware update installed");
-  server.send(200, "text/plain", "Update installed. Deskbuddy is restarting...");
+  server.send(200, "text/plain", "Update installed. Ghostlight is restarting...");
   drawUpdateProgress(100, "Done. Restarting...");
   delay(1000);
   ESP.restart();
@@ -152,7 +152,7 @@ void handleForgetWiFi() {
 
   String body;
   body += "<h1>WiFi forgotten</h1>";
-  body += "<p>Deskbuddy is restarting into setup mode. On your phone or laptop, join the WiFi network <b>";
+  body += "<p>Ghostlight is restarting into setup mode. On your phone or laptop, join the WiFi network <b>";
   body += SETUP_AP_NAME;
   body += "</b> and choose your new network. If the setup page does not open by itself, go to <b>http://192.168.4.1</b>.</p>";
   server.send(200, "text/html; charset=utf-8", simplePage("WiFi forgotten", body));
@@ -173,7 +173,7 @@ void handleForgetWiFi() {
 // Needs the device password (HTTP basic auth, user "admin") when one is set.
 void handleUsagePost() {
   if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
-    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    server.requestAuthentication(BASIC_AUTH, "Ghostlight", "Device password required");
     return;
   }
   if (!server.hasArg("plain")) {

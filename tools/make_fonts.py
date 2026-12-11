@@ -1,4 +1,4 @@
-"""Generate Deskbuddy's anti-aliased UI fonts (src/ui_fonts.cpp).
+"""Generate Ghostlight's anti-aliased UI fonts (src/ui_fonts.cpp).
 
 TFT_eSPI draws "smooth" fonts from VLW data: a 24-byte header, 28 bytes of
 metrics per glyph and an 8-bit coverage bitmap per glyph. This renders each

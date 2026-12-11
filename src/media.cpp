@@ -46,7 +46,7 @@ int drawnPressed = -1;
 
 bool authorized() {
   if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
-    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    server.requestAuthentication(BASIC_AUTH, "Ghostlight", "Device password required");
     return false;
   }
   return true;
@@ -173,7 +173,7 @@ void drawTrackCard() {
     gfx->setTextColor(COL_TEXT, COL_PANEL);
     drawText(*gfx, "Nothing playing", TEXT_X, ART_Y + 4, TEXT_BODY);
     gfx->setTextColor(COL_DIM, COL_PANEL);
-    drawWrapped("Play something in Spotify on your PC (with the Deskbuddy script running).", TEXT_X,
+    drawWrapped("Play something in Spotify on your PC (with the Ghostlight script running).", TEXT_X,
                 ART_Y + 26, TEXT_W, 4, TEXT_CAPTION, 15);
     return;
   }

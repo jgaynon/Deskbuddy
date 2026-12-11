@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send Claude and ChatGPT plan usage from this PC to Deskbuddy's "AI usage" widget,
+"""Send Claude and ChatGPT plan usage from this PC to Ghostlight's "AI usage" widget,
 and the PC's CPU, GPU and RAM use to its "PC stats" widget.
 
 Data sources, best first. None of them are official APIs, so any may change:
@@ -17,12 +17,12 @@ Data sources, best first. None of them are official APIs, so any may change:
       2. Codex session logs in ~/.codex/sessions.
 
 Usage:
-  python deskbuddy_usage.py push --host deskbuddy.local --watch 60
-  python deskbuddy_usage.py push --dry-run         # show what would be sent
-  python deskbuddy_usage.py statusline            # as Claude Code's status line
+  python ghostlight_usage.py push --host ghostlight.local --watch 60
+  python ghostlight_usage.py push --dry-run         # show what would be sent
+  python ghostlight_usage.py statusline            # as Claude Code's status line
 
-The device password (if you set one on Deskbuddy) is read from --password or the
-DESKBUDDY_PASSWORD environment variable.
+The device password (if you set one on Ghostlight) is read from --password or the
+GHOSTLIGHT_PASSWORD environment variable.
 
 PC stats (every --pc-interval seconds, default 3; 0 = off) come from
 LibreHardwareMonitor's web server (Options > Remote Web Server, port 8085) when
@@ -33,13 +33,13 @@ Now playing (with --watch; --no-media turns it off): what this PC is playing,
 from the Windows media session (the one behind the volume flyout's media
 controls), Spotify first. A small Windows PowerShell helper reads it, so
 nothing needs installing. The album art is sent once per track, cut to 80x80.
-Deskbuddy's previous / play-pause / next buttons come back in its replies and
+Ghostlight's previous / play-pause / next buttons come back in its replies and
 are carried out by the helper.
 
 Firmware updates: with --firmware PATH (and --watch), the script also installs
-PATH on Deskbuddy over WiFi whenever that file changes, so dropping a freshly
+PATH on Ghostlight over WiFi whenever that file changes, so dropping a freshly
 built .bin there is all an update takes. Each attempt is recorded in
-~/.deskbuddy/firmware_status.json. Needs the device password.
+~/.ghostlight/firmware_status.json. Needs the device password.
 """
 
 import argparse
@@ -61,7 +61,21 @@ import urllib.request
 import zlib
 
 HOME = os.path.expanduser("~")
-DEFAULT_CACHE = os.path.join(HOME, ".deskbuddy", "claude_usage.json")
+
+
+def _state_dir():
+    """~/.ghostlight, taking over ~/.deskbuddy (the project's old name) if it's there."""
+    new, old = os.path.join(HOME, ".ghostlight"), os.path.join(HOME, ".deskbuddy")
+    if not os.path.exists(new) and os.path.isdir(old):
+        try:
+            os.rename(old, new)
+        except OSError:
+            return new if os.path.exists(new) else old  # in use: try again next time
+    return new
+
+
+STATE_DIR = _state_dir()
+DEFAULT_CACHE = os.path.join(STATE_DIR, "claude_usage.json")
 CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
 CLAUDE_CREDENTIALS = os.path.join(HOME, ".claude", ".credentials.json")
 TAIL_BYTES = 512 * 1024  # only read the end of each log file
@@ -221,7 +235,7 @@ def fetch_claude_usage(token):
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("anthropic-beta", "oauth-2025-04-20")
     req.add_header("Accept", "application/json")
-    req.add_header("User-Agent", "deskbuddy-usage/1.0")
+    req.add_header("User-Agent", "ghostlight-usage/1.0")
     with urllib.request.urlopen(req, timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -382,7 +396,7 @@ def query_codex_app_server(exe, timeout=20):
     try:
         deadline = time.time() + timeout
         send({"id": 1, "method": "initialize",
-              "params": {"clientInfo": {"name": "deskbuddy-usage", "version": "1.0"}}})
+              "params": {"clientInfo": {"name": "ghostlight-usage", "version": "1.0"}}})
         wait(1, deadline)
         send({"method": "initialized"})
         send({"id": 2, "method": "account/rateLimits/read"})
@@ -429,7 +443,7 @@ def chatgpt_row(src, codex_home, codex_exe, now):
 
 
 # ---------------------------------------------------------------------------
-# Push to Deskbuddy
+# Push to Ghostlight
 # ---------------------------------------------------------------------------
 def build_payload(args, claude_src, chatgpt_src):
     now = time.time()
@@ -576,7 +590,7 @@ class PcStats:
         return {k: (round(v, 1) if isinstance(v, float) else v) for k, v in stats.items() if v is not None}
 
 
-FIRMWARE_STATUS = os.path.join(HOME, ".deskbuddy", "firmware_status.json")
+FIRMWARE_STATUS = os.path.join(STATE_DIR, "firmware_status.json")
 FIRMWARE_SETTLE_SECONDS = 3      # wait until the file stops changing before sending it
 FIRMWARE_RETRY_SECONDS = 300     # wait between attempts after a failed upload
 FIRMWARE_MAX_ATTEMPTS = 3        # per file, then wait for a new one
@@ -588,8 +602,8 @@ ESP_IMAGE_MAGIC = 0xE9
 # Now playing
 # ---------------------------------------------------------------------------
 MEDIA_ART_SIZE = 80          # must match MEDIA_ART_SIZE in the firmware (media.h)
-MEDIA_KEEPALIVE = 10         # seconds between pushes when nothing changes (until Deskbuddy asks otherwise)
-MEDIA_CMD_FILE = os.path.join(os.environ.get("TEMP", HOME), "deskbuddy_media_cmd.txt")
+MEDIA_KEEPALIVE = 10         # seconds between pushes when nothing changes (until Ghostlight asks otherwise)
+MEDIA_CMD_FILE = os.path.join(os.environ.get("TEMP", HOME), "ghostlight_media_cmd.txt")
 
 # Windows PowerShell 5.1 can call the WinRT media API directly. The helper prints
 # one JSON line a second: the Spotify session if there is one, else the session
@@ -718,7 +732,7 @@ while ($true) {
 
 
 def ascii_text(text, limit):
-    """Deskbuddy's font has ASCII only: 'Sigur Rós' -> 'Sigur Ros', anything else -> '?'."""
+    """Ghostlight's font has ASCII only: 'Sigur Rós' -> 'Sigur Ros', anything else -> '?'."""
     text = unicodedata.normalize("NFKD", text or "")
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
@@ -752,7 +766,7 @@ def art_rgb565(data):
 
 
 def send_art(host, password, art_id, pixels, timeout=10):
-    boundary = "deskbuddyart%08x" % art_id
+    boundary = "ghostlightart%08x" % art_id
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"art\"; filename=\"art.raw\"\r\n"
             f"Content-Type: application/octet-stream\r\n\r\n").encode("ascii") + pixels + f"\r\n--{boundary}--\r\n".encode("ascii")
     req = urllib.request.Request(f"http://{host}/api/media/art?id={art_id}", data=body, method="POST")
@@ -765,7 +779,7 @@ def send_art(host, password, art_id, pixels, timeout=10):
 
 
 class MediaWatcher:
-    """Runs the PowerShell helper and pushes what's playing to Deskbuddy."""
+    """Runs the PowerShell helper and pushes what's playing to Ghostlight."""
 
     def __init__(self, host, password):
         self.host, self.password = host, password
@@ -775,7 +789,7 @@ class MediaWatcher:
         self.art_id, self.art = 0, None
         self.sent_key = None
         self.next_push = 0.0
-        self.interval = MEDIA_KEEPALIVE  # Deskbuddy shortens it while its Music page shows
+        self.interval = MEDIA_KEEPALIVE  # Ghostlight shortens it while its Music page shows
         self.running = False
         self.next_start = 0.0
         self.failing = False
@@ -834,7 +848,7 @@ class MediaWatcher:
         if key == self.sent_key and now < self.next_push:
             return
         if not payload["title"] and self.sent_key is None:
-            return  # nothing playing and nothing shown: no need to tell Deskbuddy
+            return  # nothing playing and nothing shown: no need to tell Ghostlight
         self.next_push = now + self.interval
         if dry_run:
             print("Now playing:", json.dumps(payload))
@@ -893,10 +907,10 @@ def fetch_device_info(host, timeout=5):
 
 
 def upload_firmware(host, password, path, timeout=180):
-    """POST the .bin to Deskbuddy's /update page. Returns (status, text)."""
+    """POST the .bin to Ghostlight's /update page. Returns (status, text)."""
     with open(path, "rb") as f:
         data = f.read()
-    boundary = "deskbuddy" + hashlib.sha1(data[:4096]).hexdigest()[:16]
+    boundary = "ghostlight" + hashlib.sha1(data[:4096]).hexdigest()[:16]
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"firmware\"; "
             f"filename=\"{os.path.basename(path)}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
             ).encode("ascii") + data + f"\r\n--{boundary}--\r\n".encode("ascii")
@@ -909,7 +923,7 @@ def upload_firmware(host, password, path, timeout=180):
 
 
 class FirmwareWatcher:
-    """Installs the firmware file on Deskbuddy each time the file changes."""
+    """Installs the firmware file on Ghostlight each time the file changes."""
 
     def __init__(self, path, host, password, status_path=FIRMWARE_STATUS):
         self.path, self.host, self.password, self.status_path = path, host, password, status_path
@@ -919,7 +933,7 @@ class FirmwareWatcher:
         self.seen_sha = None
         self.next_try = 0.0
         if "installed_sha256" not in self.status and os.path.isfile(path):
-            # First run: assume the file already there is what Deskbuddy runs.
+            # First run: assume the file already there is what Ghostlight runs.
             self.status.update(installed_sha256=file_sha256(path), result="baseline",
                                message="existing file taken as installed", time=time.time())
             self._save()
@@ -970,7 +984,7 @@ class FirmwareWatcher:
             self._record("rejected", "not an ESP32 app image of a sensible size", sha256=sha, attempts=0)
             return
         if not self.password:
-            self._record("waiting", "no device password (set DESKBUDDY_PASSWORD)", sha256=sha, attempts=attempts)
+            self._record("waiting", "no device password (set GHOSTLIGHT_PASSWORD)", sha256=sha, attempts=attempts)
             self.next_try = now + FIRMWARE_RETRY_SECONDS
             return
 
@@ -990,7 +1004,7 @@ class FirmwareWatcher:
             self._fail(sha, attempts, f"could not reach {self.host}: {e}")
             return
 
-        # Deskbuddy restarts after installing; wait for it to come back.
+        # Ghostlight restarts after installing; wait for it to come back.
         info, deadline = None, time.time() + 240
         time.sleep(5)
         while time.time() < deadline:
@@ -1007,7 +1021,7 @@ class FirmwareWatcher:
             self._record("installed", text.strip() + " (device not back yet)", **extra)
         elif before and info.get("build") == before:
             # Accepted, but the old build is running: it crashed and rolled back.
-            self._record("rolled back", "Deskbuddy accepted the file but is still running the previous build",
+            self._record("rolled back", "Ghostlight accepted the file but is still running the previous build",
                          **extra)
         else:
             self._record("installed", text.strip(), **extra)
@@ -1033,7 +1047,7 @@ def push_once(args, password, claude_src, chatgpt_src):
         print(f"[{stamp}] sent: {summary} -> {status} {text}")
     except urllib.error.HTTPError as e:
         hint = " (wrong or missing device password?)" if e.code == 401 else ""
-        print(f"[{stamp}] Deskbuddy refused: HTTP {e.code}{hint}", file=sys.stderr)
+        print(f"[{stamp}] Ghostlight refused: HTTP {e.code}{hint}", file=sys.stderr)
     except (urllib.error.URLError, OSError) as e:
         print(f"[{stamp}] could not reach {args.host}: {e}", file=sys.stderr)
 
@@ -1067,7 +1081,8 @@ class PcPusher:
 
 
 def run_push(args):
-    password = args.password or os.environ.get("DESKBUDDY_PASSWORD", "")
+    password = (args.password or os.environ.get("GHOSTLIGHT_PASSWORD")
+                or os.environ.get("DESKBUDDY_PASSWORD", ""))  # the old name still works
     claude_src, chatgpt_src = Source(), Source()
     firmware = None
     if args.firmware and args.watch and not args.dry_run:
@@ -1111,15 +1126,15 @@ def _push_loop(args, password, claude_src, chatgpt_src, firmware, pc, next_push)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Send Claude/ChatGPT plan usage to Deskbuddy.")
+    parser = argparse.ArgumentParser(description="Send Claude/ChatGPT plan usage to Ghostlight.")
     sub = parser.add_subparsers(dest="mode", required=True)
 
     p_status = sub.add_parser("statusline", help="run as Claude Code's status line command")
     p_status.add_argument("--cache", default=DEFAULT_CACHE, help="where to save Claude's limits")
 
-    p_push = sub.add_parser("push", help="send usage to Deskbuddy")
-    p_push.add_argument("--host", default="deskbuddy.local", help="Deskbuddy address (default: deskbuddy.local)")
-    p_push.add_argument("--password", default="", help="device password (or set DESKBUDDY_PASSWORD)")
+    p_push = sub.add_parser("push", help="send usage to Ghostlight")
+    p_push.add_argument("--host", default="ghostlight.local", help="Ghostlight address (default: ghostlight.local)")
+    p_push.add_argument("--password", default="", help="device password (or set GHOSTLIGHT_PASSWORD)")
     p_push.add_argument("--watch", type=int, default=0, metavar="SECONDS", help="keep sending every N seconds")
     p_push.add_argument("--dry-run", action="store_true", help="print the data instead of sending it")
     p_push.add_argument("--cache", default=DEFAULT_CACHE, help="Claude limits cache written by statusline mode")
@@ -1132,7 +1147,7 @@ def main():
     p_push.add_argument("--no-media", action="store_true",
                         help="don't send what's playing (Now playing) with --watch")
     p_push.add_argument("--firmware", default=None, metavar="PATH",
-                        help="with --watch: install this .bin on Deskbuddy whenever it changes")
+                        help="with --watch: install this .bin on Ghostlight whenever it changes")
 
     args = parser.parse_args()
     if args.mode == "statusline":

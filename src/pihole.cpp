@@ -2,7 +2,7 @@
 //   GET /api/stats/summary  queries, blocked, clients, block list size
 //   GET /api/dns/blocking   whether blocking is on
 //   GET /api/history        10-minute buckets for the last 24 hours
-// Without a Pi-hole password these work as they are. With one, Deskbuddy logs
+// Without a Pi-hole password these work as they are. With one, Ghostlight logs
 // in (POST /api/auth) with the password, ideally an app password, and sends the
 // session ID it gets back. Runs in the fetch task.
 #include "app.h"

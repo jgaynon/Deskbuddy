@@ -1,6 +1,6 @@
-// PC stats pushed from the PC script (tools/deskbuddy_usage.py) to POST /api/pc:
+// PC stats pushed from the PC script (tools/ghostlight_usage.py) to POST /api/pc:
 //   {"name":"THOR","cpu":14.1,"cpu_temp":70.1,"gpu":13,"gpu_temp":61,"ram":36.9}
-// Every field is optional. Deskbuddy keeps an hour of CPU and GPU load for the
+// Every field is optional. Ghostlight keeps an hour of CPU and GPU load for the
 // graph; time the PC was off shows as a gap.
 #include "app.h"
 
@@ -57,7 +57,7 @@ bool pcStatsFresh() {
 
 void handlePcPost() {
   if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
-    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    server.requestAuthentication(BASIC_AUTH, "Ghostlight", "Device password required");
     return;
   }
   JsonDocument doc;

@@ -68,7 +68,7 @@ bool screenHasWidgets(int index) {
 String screenTitle(int index) {
   const ScreenConfig& screen = screens[index];
   if (screen.name[0]) return String(screen.name);
-  if (index == 0) return buddyNickname.length() > 0 ? buddyNickname : String("Deskbuddy");
+  if (index == 0) return buddyNickname.length() > 0 ? buddyNickname : String("Ghostlight");
   return String("Screen ") + String(index + 1);
 }
 
@@ -442,7 +442,7 @@ void applyTextColorByKey(const String& key) {
 }
 
 void loadStoredSettings() {
-  prefs.begin("deskbuddy", false);
+  prefs.begin("deskbuddy", false);  // the project's old name: changing it would lose everyone's settings
 
   String accent = prefs.getString("accent", "cyan");
   String bg     = prefs.getString("bg", "slate");

@@ -68,7 +68,7 @@ void noteStateChange(const char* state, const char* job) {
     sawActiveJob = true;
   } else if (sawActiveJob && (strcmp(state, "FINISH") == 0 || strcmp(state, "FAILED") == 0)) {
     // Only after we saw the job running, so a print that finished before
-    // Deskbuddy started doesn't raise an alert.
+    // Ghostlight started doesn't raise an alert.
     lockData();
     bool finished = strcmp(state, "FINISH") == 0;
     strlcpy(pendingTitle, finished ? "Print finished" : "Print failed", sizeof(pendingTitle));
@@ -135,7 +135,7 @@ void connectPrinter() {
   mqtt.setCallback(onMessage);
 
   char clientId[24];
-  snprintf(clientId, sizeof(clientId), "deskbuddy-%06lx", (unsigned long)(ESP.getEfuseMac() & 0xFFFFFF));
+  snprintf(clientId, sizeof(clientId), "ghostlight-%06lx", (unsigned long)(ESP.getEfuseMac() & 0xFFFFFF));
   MemNow before = memNow();
   bool connected = mqtt.connect(clientId, "bblp", activeCode);
   memTraceFrom(before, TRACE_CONNECT, "printer", mqtt.state());

@@ -1,4 +1,4 @@
-// Deskbuddy firmware.
+// Ghostlight firmware.
 //
 // The code lives in src/ (setup() and loop() are in src/main.cpp). This file
 // only exists so Arduino IDE can open the folder as a sketch: Arduino compiles

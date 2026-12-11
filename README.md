@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Deskbuddy: a tiny dashboard for your desk" width="100%">
+  <img src="docs/banner.png" alt="Ghostlight: a tiny dashboard for your desk" width="100%">
 </p>
 
 <p align="center">
@@ -16,9 +16,9 @@
   <a href="SETUP_GUIDE.md"><b>Setup guide</b></a>
 </p>
 
-Deskbuddy turns a cheap ESP32 touchscreen into a small dashboard for your desk. It shows the time and weather, and can keep an eye on your 3D printer, home server, PC and electricity prices. You set it up from a web page on your own network, so there's normally no code to edit.
+Ghostlight turns a cheap ESP32 touchscreen into a small dashboard for your desk. It shows the time and weather, and can keep an eye on your 3D printer, home server, PC and electricity prices. You set it up from a web page on your own network, so there's normally no code to edit.
 
-![Four Deskbuddy screens: the clock and weather, a 3D printer and home server, electricity prices, and the music player](docs/screens.png)
+![Four Ghostlight screens: the clock and weather, a 3D printer and home server, electricity prices, and the music player](docs/screens.png)
 
 <p align="center"><sub>Real screenshots from the device, filled with made-up data.</sub></p>
 
@@ -45,13 +45,13 @@ Deskbuddy turns a cheap ESP32 touchscreen into a small dashboard for your desk. 
 
 **Also:** a digital-rain screensaver, burn-in protection, and updates over WiFi that go back to the previous version if the new one crashes.
 
-![Four more Deskbuddy screens: history graphs, the focus timer menu, the start-up screen and the digital-rain screensaver](docs/screens-more.png)
+![Four more Ghostlight screens: history graphs, the focus timer menu, the start-up screen and the digital-rain screensaver](docs/screens-more.png)
 
 ## Make it yours
 
 Choose from 11 themes and 15 accent colours, add a faint grid or scanlines behind the cards, and put any widget on any screen. It's all on the web page.
 
-![Deskbuddy in four colour schemes: neon with magenta, neon with acid green, coffee with amber, and forest with mint](docs/themes.png)
+![Ghostlight in four colour schemes: neon with magenta, neon with acid green, coffee with amber, and forest with mint](docs/themes.png)
 
 ## What you need
 
@@ -70,12 +70,12 @@ Everything else is optional. The printer and home server widgets connect over yo
    pio run -t upload
    ```
 
-3. Join the **Deskbuddy-Setup** WiFi network from your phone and choose your own network
-4. Open **http://deskbuddy.local** to choose widgets and change settings
+3. Join the **Ghostlight-Setup** WiFi network from your phone and choose your own network
+4. Open **http://ghostlight.local** to choose widgets and change settings
 
 If the colours are wrong or the screen stays blank, your board may have the other display chip. `User_Setup.h` is set for **ST7789**; for **ILI9341**, try swapping which of its first two lines is commented out, then upload again.
 
-Until you set a **device password** on the web page, anyone on your network can change Deskbuddy's settings. Setting one also turns on updates over WiFi.
+Until you set a **device password** on the web page, anyone on your network can change Ghostlight's settings. Setting one also turns on updates over WiFi.
 
 ## Setup guide
 
@@ -93,7 +93,9 @@ The [setup guide](SETUP_GUIDE.md) covers everything in detail:
 
 ## Credits and licence
 
-This is a fork of [LextZip/Deskbuddy](https://github.com/LextZip/Deskbuddy), where the project started. Deskbuddy was created by [LextZip](https://github.com/LextZip) and is released under the [MIT licence](LICENSE).
+Ghostlight began as a fork of [Deskbuddy](https://github.com/LextZip/Deskbuddy) by [LextZip](https://github.com/LextZip), and has its own name now that it has grown in a different direction. Both are released under the [MIT licence](LICENSE).
+
+Coming from Deskbuddy? Your settings are kept; the [setup guide](SETUP_GUIDE.md) says what else changes.
 
 - Weather: [Open-Meteo](https://open-meteo.com)
 - Kp index: [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov)

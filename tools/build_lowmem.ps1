@@ -1,4 +1,4 @@
-# Builds Deskbuddy on an ESP32 framework compiled to use less memory for secure
+# Builds Ghostlight on an ESP32 framework compiled to use less memory for secure
 # connections ([env:lowmem] in platformio.ini). The result is
 # .pio/build/lowmem/firmware.bin.
 #

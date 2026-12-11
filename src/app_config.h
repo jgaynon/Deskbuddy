@@ -6,9 +6,9 @@
 // Network
 // ---------------------------------------------------------------------------
 // WiFi credentials are not stored in the code. On first boot (or after
-// "Forget WiFi") Deskbuddy opens its own WiFi network called SETUP_AP_NAME.
-constexpr const char* DEVICE_HOSTNAME = "deskbuddy";        // http://deskbuddy.local and OTA name
-constexpr const char* SETUP_AP_NAME   = "Deskbuddy-Setup";  // setup network name
+// "Forget WiFi") Ghostlight opens its own WiFi network called SETUP_AP_NAME.
+constexpr const char* DEVICE_HOSTNAME = "ghostlight";        // http://ghostlight.local and OTA name
+constexpr const char* SETUP_AP_NAME   = "Ghostlight-Setup";  // setup network name
 constexpr unsigned long SETUP_PORTAL_TIMEOUT_SEC = 180;
 constexpr const char* OTA_USER = "admin";                   // username for the /update page
 
@@ -156,7 +156,7 @@ constexpr int8_t AGILE_BELOW_OFF = -100;
 struct IntegrationConfig {
   char pveHost[64];     // Proxmox VE, e.g. 192.168.1.10 or pve.lan:8006
   char pveNode[32];     // optional; empty = first node
-  char pveTokenId[64];  // e.g. root@pam!deskbuddy
+  char pveTokenId[64];  // e.g. root@pam!ghostlight
   char pveSecret[64];   // the token's UUID
   char pveStorage[24];  // storage for the small widget; empty = the fullest
   char bblHost[40];     // Bambu Lab printer IP address

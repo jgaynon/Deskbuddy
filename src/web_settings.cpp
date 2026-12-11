@@ -69,13 +69,13 @@ void printScreensPanel(Print& page) {
   page.print("<div class='panel' data-panel='screens'>");
   page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Screens</h2><span class='panel-chevron'>&#9662;</span></button>");
   page.print("<div class='panel-body'>");
-  page.print("<p>Up to four widget screens. On Deskbuddy, tap <b>Home</b> or the title bar to go to the next one. Screens with no widgets are skipped.</p>");
+  page.print("<p>Up to four widget screens. On Ghostlight, tap <b>Home</b> or the title bar to go to the next one. Screens with no widgets are skipped.</p>");
   for (int s = 0; s < SCREEN_COUNT; s++) {
     const ScreenConfig& screen = screens[s];
     page.printf("<div class='settings-block'><span class='settings-title'>Screen %d</span>", s + 1);
     page.printf("<div class='grid'><div style='grid-column:1 / -1;'><label class='label'>Name</label>"
                 "<input name='s%dname' maxlength='16' placeholder='%s' value='%s'></div>",
-                s, s == 0 ? "Your nickname, or Deskbuddy" : (String("Screen ") + (s + 1)).c_str(),
+                s, s == 0 ? "Your nickname, or Ghostlight" : (String("Screen ") + (s + 1)).c_str(),
                 htmlEscape(screen.name).c_str());
     const char* rowNames[3] = {"Top", "Middle", "Bottom"};
     for (int row = 0; row < CELLS_PER_SCREEN / 2; row++) {
@@ -112,11 +112,11 @@ void printIntegrationsPanel(Print& page) {
   page.print("<div class='panel' data-panel='integrations'>");
   page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Integrations</h2><span class='panel-chevron'>&#9662;</span></button>");
   page.print("<div class='panel-body'>");
-  page.print("<p>Show other devices on your network as widgets. Access codes and tokens stay on Deskbuddy and are never shown here again. Clear the address to switch an integration off.</p>");
+  page.print("<p>Show other devices on your network as widgets. Access codes and tokens stay on Ghostlight and are never shown here again. Clear the address to switch an integration off.</p>");
 
   String printerGood = String("Connected") + (printer.hasData ? String(", ") + printerStateLabel(printer.state) : String(""));
   page.print("<div class='settings-block'><span class='settings-title'>Bambu Lab printer</span>");
-  page.print("<div class='settings-desc'>For the 3D printer widgets. Works with A1, P1 and X1 printers on the same network. The serial number and the LAN access code are in the printer's settings on its screen. If Deskbuddy can't connect, turn on LAN Only mode and Developer mode on the printer.</div>");
+  page.print("<div class='settings-desc'>For the 3D printer widgets. Works with A1, P1 and X1 printers on the same network. The serial number and the LAN access code are in the printer's settings on its screen. If Ghostlight can't connect, turn on LAN Only mode and Developer mode on the printer.</div>");
   page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
               htmlEscape(integrationStatusText(printer.configured, printer.connected, printer.problem, printerGood)).c_str());
   page.print("<div class='grid-3'>");
@@ -133,7 +133,7 @@ void printIntegrationsPanel(Print& page) {
   page.print("<div class='grid'>");
   page.printf("<div><label class='label'>Address</label><input name='pveHost' placeholder='192.168.1.10:8006' value='%s'></div>", htmlEscape(cfg.pveHost).c_str());
   page.printf("<div><label class='label'>Node</label><input name='pveNode' placeholder='pve' value='%s'></div>", htmlEscape(cfg.pveNode).c_str());
-  page.printf("<div><label class='label'>Token ID</label><input name='pveTokId' placeholder='root@pam!deskbuddy' value='%s'></div>", htmlEscape(cfg.pveTokenId).c_str());
+  page.printf("<div><label class='label'>Token ID</label><input name='pveTokId' placeholder='root@pam!ghostlight' value='%s'></div>", htmlEscape(cfg.pveTokenId).c_str());
   printSecretField(page, "Token secret", "pveSecret", cfg.pveSecret[0] != 0);
   // Storage for the small widget: the ones Proxmox reported, plus the saved one
   // in case Proxmox can't be reached right now.
@@ -236,11 +236,11 @@ void handleRoot() {
   ChunkedResponse page(server);
   page.begin(200, "text/html; charset=utf-8");
 
-  page.print(webPageHead("Deskbuddy"));  // the stylesheet is web_style.cpp
+  page.print(webPageHead("Ghostlight"));  // the stylesheet is web_style.cpp
   page.print("<body><div class='wrap'>");
   page.print("<div class='hero'>");
-  page.print("<h1>Deskbuddy</h1>");
-  page.print("<p>Shape Deskbuddy into your own desk companion with widgets, notes, colors, and smart daily tools.</p>");
+  page.print("<div class='brand'>" + webLogo() + "<h1>Ghostlight</h1></div>");
+  page.print("<p>Shape Ghostlight into your own desk companion with widgets, notes, colors, and smart daily tools.</p>");
   page.print("<div class='ip'>");
   page.print(WiFi.localIP().toString());
   page.print(" &middot; ");
@@ -384,7 +384,7 @@ void handleRoot() {
 
   page.print("</div><div class='stack'>");
 
-  page.print("<button type='submit'>Save to Deskbuddy</button>");
+  page.print("<button type='submit'>Save to Ghostlight</button>");
   page.print("</div></div></form>");
 
   // Network and updates: separate forms, kept outside the main settings form.
@@ -419,7 +419,7 @@ void handleRoot() {
   page.print("</form></div>");
 
   page.print("<div class='settings-block'><span class='settings-title'>Forget WiFi</span>");
-  page.print("<div class='settings-desc'>Use this when moving Deskbuddy to another network. It restarts into setup mode and opens the WiFi network <b>");
+  page.print("<div class='settings-desc'>Use this when moving Ghostlight to another network. It restarts into setup mode and opens the WiFi network <b>");
   page.print(SETUP_AP_NAME);
   page.print("</b>, where you pick the new network.</div>");
   page.print("<form method='POST' action='/wifireset' onsubmit=\"return confirm('Forget this WiFi network and restart into setup mode?');\">");
@@ -429,7 +429,7 @@ void handleRoot() {
   page.print("</div></div>");
   page.print("<script>");
   page.print("var colorNames={accent:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red',neoncyan:'Neon cyan',magenta:'Magenta',acid:'Acid'},text:{standard:'Standard',ice:'Ice',white:'White',cyan:'Cyan',mint:'Mint',green:'Green',blue:'Blue',purple:'Purple',pink:'Pink',orange:'Orange',amber:'Amber',red:'Red',neoncyan:'Neon cyan',magenta:'Magenta',acid:'Acid'},bg:{neon:'Neon',slate:'Slate',deep:'Deep black',nordic:'Nordic blue',forest:'Forest',coffee:'Coffee',soft:'Soft dark',midnight:'Midnight',graphite:'Graphite',garnet:'Garnet',ochre:'Ochre'}};");
-  page.print("var panelStorageKey='deskbuddy-panel-state-v1';");
+  page.print("var panelStorageKey='ghostlight-panel-state-v1';");
   page.print("document.querySelectorAll('.swatch input').forEach(function(input){");
   page.print("input.addEventListener('change',function(){");
   page.print("document.querySelectorAll('.swatch input[name=\"'+input.name+'\"]').forEach(function(peer){");
@@ -469,7 +469,7 @@ void handleSave() {
   // Saving can point the integrations at other servers (which would receive
   // the stored tokens), so it needs the device password once one is set.
   if (devicePassword.length() > 0 && !server.authenticate(OTA_USER, devicePassword.c_str())) {
-    server.requestAuthentication(BASIC_AUTH, "Deskbuddy", "Device password required");
+    server.requestAuthentication(BASIC_AUTH, "Ghostlight", "Device password required");
     return;
   }
 

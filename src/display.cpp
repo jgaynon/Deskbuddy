@@ -89,6 +89,37 @@ int textH(TFT_eSPI& g, uint8_t size) {
 }
 
 // =========================================================
+// LOGO
+// =========================================================
+// A small screen with two corners cut off and a pixel smile. The web pages have
+// the same one as an SVG (LOGO_SHAPES in web_style.cpp).
+bool logoSmileIsCyan() {
+  return COL_ACCENT == 0xF81F || COL_ACCENT == 0xF97F;
+}
+
+void drawLogo(int x, int y) {
+  const int cut = 6;      // how much the top right and bottom left corners lose
+  const int border = 2;
+  // One row at a time, the outline first and then the inside over it.
+  for (int inset = 0; inset <= border; inset += border) {
+    const int size = LOGO_SIZE - 2 * inset;
+    const int c = cut - inset / 2;  // keeps the diagonal edges as thick as the straight ones
+    const uint16_t color = inset ? COL_PANEL : COL_ACCENT;
+    for (int row = 0; row < size; row++) {
+      int left = max(0, c - (size - 1 - row));
+      int right = max(0, c - row);
+      gfx->drawFastHLine(x + inset + left, y + inset + row, size - left - right, color);
+    }
+  }
+  gfx->fillRect(x + 10, y + 11, 4, 7, COL_ACCENT);  // eyes
+  gfx->fillRect(x + 20, y + 11, 4, 7, COL_ACCENT);
+  const uint16_t smile = logoSmileIsCyan() ? 0x07FF : 0xF95A;
+  gfx->fillRect(x + 10, y + 21, 2, 3, smile);
+  gfx->fillRect(x + 22, y + 21, 2, 3, smile);
+  gfx->fillRect(x + 10, y + 24, 14, 2, smile);
+}
+
+// =========================================================
 // BACKGROUND AND BURN-IN PROTECTION
 // =========================================================
 // The screen behind the cards: COL_BG, with the chosen pattern between the top

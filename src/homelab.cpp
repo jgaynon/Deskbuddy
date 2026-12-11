@@ -117,7 +117,7 @@ void fetchScrutiny(const char* host) {
   }
   next.ok = next.hasData = true;
 
-  // A pop-up when a drive starts failing (or is failing when Deskbuddy starts).
+  // A pop-up when a drive starts failing (or is failing when Ghostlight starts).
   if (next.failing > 0 && (firstDiskCheck || strcmp(next.failingNames, failingBefore) != 0)) {
     bool newDrive = firstDiskCheck;
     // Only names that weren't failing before count as news.

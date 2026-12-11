@@ -23,6 +23,9 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:9;bac
 .hero{margin-bottom:18px;padding:20px 22px}
 .hero h1{margin:0 0 6px;font-size:30px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);text-shadow:0 0 18px rgba(var(--accent-rgb),.5)}
 .hero p{margin:0;color:var(--dim);font-size:14px}
+.brand{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.brand h1{margin:0;line-height:1}
+.logo{flex:none;width:48px;height:48px;color:var(--accent);filter:drop-shadow(0 0 7px rgba(var(--accent-rgb),.5))}
 .ip{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:6px 12px;border:1px solid rgba(var(--accent-rgb),.35);background:rgba(var(--accent-rgb),.06);font-size:13px;letter-spacing:.04em}
 .ip::before{content:'\25CF';color:var(--accent);text-shadow:0 0 8px var(--accent)}
 .layout{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start}
@@ -82,8 +85,21 @@ progress{width:100%;margin-top:16px;accent-color:var(--accent)}
 .net-panel{margin-top:16px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-bottom:6px;font-size:13px}
 .kv span:nth-child(odd){align-self:center;color:var(--dim);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+@media(max-width:480px){.brand{gap:12px}.brand h1{font-size:24px;letter-spacing:.12em}.logo{width:40px;height:40px}}
 @media(max-width:820px){.layout{grid-template-columns:1fr}.grid,.grid-3,.timer-slot-grid{grid-template-columns:1fr}.color-row{grid-template-columns:1fr}}
 )CSS";
+
+// drawLogo() (display.cpp) as an SVG, in whatever text colour it's given.
+const char LOGO_SHAPES[] PROGMEM =
+    "<path d='M6 6H72L86 20V86H20L6 72Z' fill='#0a1020' stroke='currentColor' stroke-width='5'/>"
+    "<path d='M26 31h11v18H26zM55 31h11v18H55z' fill='currentColor'/>"
+    "<path d='M28 57v9h36v-9' fill='none' stroke='#ff2bd6' stroke-width='6'/>";
+
+String logoShapes() {
+  String shapes = FPSTR(LOGO_SHAPES);
+  if (logoSmileIsCyan()) shapes.replace("#ff2bd6", "#00ffff");
+  return shapes;
+}
 
 // Static files: the stylesheet's URL carries the firmware ID, so it can be
 // cached for good; the fonts never change between builds.
@@ -94,18 +110,28 @@ void sendStatic(const char* type, const uint8_t* data, size_t len, const char* c
 
 }  // namespace
 
+String webLogo() {
+  return String("<svg class='logo' viewBox='0 0 92 92' aria-hidden='true'>") + logoShapes() + "</svg>";
+}
+
 String webPageHead(const char* title) {
   uint8_t r = ((COL_ACCENT >> 11) & 0x1F) * 255 / 31;
   uint8_t g = ((COL_ACCENT >> 5) & 0x3F) * 255 / 63;
   uint8_t b = (COL_ACCENT & 0x1F) * 255 / 31;
+  char color[8];
+  snprintf(color, sizeof(color), "#%02x%02x%02x", r, g, b);
+  // The browser tab's icon can't read the page's colours, so it gets its own.
+  String icon = String("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 92 92' color='") + color + "'>" +
+                logoShapes() + "</svg>";
+  icon.replace("#", "%23");  // the rest is allowed in a data: address
   char head[480];
   snprintf(head, sizeof(head),
            "<!doctype html><html><head><meta charset='utf-8'>"
            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
            "<title>%s</title><link rel='stylesheet' href='/style.css?v=%s'>"
-           "<style>:root{--accent:#%02x%02x%02x;--accent-rgb:%u,%u,%u}</style></head>",
-           title, firmwareImageId().c_str(), r, g, b, r, g, b);
-  return String(head);
+           "<style>:root{--accent:%s;--accent-rgb:%u,%u,%u}</style>",
+           title, firmwareImageId().c_str(), color, r, g, b);
+  return String(head) + "<link rel=\"icon\" href=\"data:image/svg+xml," + icon + "\"></head>";
 }
 
 void registerWebStyleRoutes() {

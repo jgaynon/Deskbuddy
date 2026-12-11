@@ -1,7 +1,7 @@
 // History graphs: tapping a widget that has one switches it between its normal
 // look and a small graph. Weather graphs show the last 24 hours and the next 12
 // (the forecast part dimmed), Kp the last 48 hours, and Proxmox, the PC and
-// download speed the last hour (collected by Deskbuddy, so they fill in after a
+// download speed the last hour (collected by Ghostlight, so they fill in after a
 // restart).
 #include "app.h"
 

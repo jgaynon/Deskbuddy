@@ -96,7 +96,7 @@ void showUpdateScreen(const String& source) {
   drawInfoScreen("Firmware update");
   drawCard(8, 44, 224, 160, true);
   tft.setTextColor(COL_TEXT, COL_PANEL);
-  drawText(tft, "Updating Deskbuddy", 18, 58, TEXT_VALUE);
+  drawText(tft, "Updating...", 18, 58, TEXT_VALUE);
   tft.setTextColor(COL_DIM, COL_PANEL);
   drawText(tft, "Via " + source, 18, 90, TEXT_BODY);
   tft.setTextColor(COL_YELLOW, COL_PANEL);
@@ -122,7 +122,7 @@ void drawUpdateProgress(int percent, const String& detail) {
 // =========================================================
 void configureWiFiManager(WiFiManager& wm) {
   wm.setHostname(DEVICE_HOSTNAME);
-  wm.setTitle("Deskbuddy");
+  wm.setTitle("Ghostlight");
   wm.setDarkMode(true);
   wm.setConnectTimeout(20);
   wm.setConfigPortalTimeout(SETUP_PORTAL_TIMEOUT_SEC);
@@ -215,7 +215,7 @@ void connectWiFiAtBoot() {
   configureWiFiManager(wm);
 
   // With saved credentials, never hold boot in the portal: after a power cut the
-  // router may still be starting. Deskbuddy keeps retrying in the background, and
+  // router may still be starting. Ghostlight keeps retrying in the background, and
   // the Status page can open the portal if the saved network is really gone.
   // getWiFiIsSaved() can read empty this early on ESP32 core 4.x, so also trust
   // our own flag, set once a saved network has connected.
@@ -261,7 +261,7 @@ void onWiFiConnected() {
   dataDirty = true;
   pageDirty = true;
 
-  Serial.print("Deskbuddy web: http://");
+  Serial.print("Ghostlight web: http://");
   Serial.print(WiFi.localIP());
   Serial.print("  or  http://");
   Serial.print(DEVICE_HOSTNAME);

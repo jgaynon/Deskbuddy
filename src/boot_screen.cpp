@@ -66,7 +66,8 @@ void drawHeader() {
   gfx->fillRect(0, 0, SCREEN_W, SCREEN_H, COL_BG);
   gfx->setTextDatum(TL_DATUM);
   gfx->setTextColor(COL_ACCENT, COL_BG);
-  drawText(*gfx, "DESKBUDDY", 12, 20, TEXT_VALUE);
+  drawLogo(12, 9);
+  drawText(*gfx, "GHOSTLIGHT", 12 + LOGO_SIZE + 10, 17, TEXT_VALUE);
   gfx->fillRect(12, 50, 36, 2, COL_ACCENT);
   gfx->drawFastHLine(52, 50, SCREEN_W - 64, COL_STROKE);
   gfx->setTextColor(COL_DIM, COL_BG);
@@ -148,7 +149,7 @@ void bootScreenPreview() {
   stepCount = 0;
   drawHeader();
   const char* names[5] = {"Display", "Touch", "WiFi", "Time", "Web UI"};
-  const char* details[5] = {"240x320", "XPT2046", "192.168.1.44", "21:47", "deskbuddy.local"};
+  const char* details[5] = {"240x320", "XPT2046", "192.168.1.44", "21:47", "ghostlight.local"};
   for (int i = 0; i < 5; i++) {
     steps[stepCount] = {names[i], BOOT_OK, details[i]};
     drawStep(stepCount++);

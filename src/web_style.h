@@ -11,4 +11,5 @@ extern const size_t WEB_FONT_SEMIBOLD_LEN;
 // <!doctype html> up to and including </head>: the stylesheet and the
 // device's accent colour as CSS variables.
 String webPageHead(const char* title);
+String webLogo();  // the logo as an inline <svg>, in the accent colour
 void registerWebStyleRoutes();  // GET /style.css, /f/m.woff, /f/sb.woff
