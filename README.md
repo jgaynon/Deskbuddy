@@ -1,2 +1,76 @@
 # Deskbuddy
-Deskbuddy is a compact ESP32-based smart desk companion built around a touchscreen display. The project combines 3D printing, simple hardware, and software to turn a raw ESP32 screen into a practical mini dashboard for your workspace. It is designed to be easy to set up and easy to personalize.
+
+Deskbuddy turns a cheap ESP32 touchscreen into a small dashboard for your desk. It shows the time and weather, and can keep an eye on your 3D printer, home server, PC and electricity prices. You set it up from a web page on your own network, so there's normally no code to edit.
+
+This is a fork of [LextZip/Deskbuddy](https://github.com/LextZip/Deskbuddy), where the project started.
+
+## What it can do
+
+**Widgets.** Arrange them on up to four screens. Many of them turn into a history graph when you tap them.
+
+| Type | Widgets |
+|---|---|
+| **Everyday** | Clock, week number, focus timer, AI usage (Claude and ChatGPT/Codex plan limits) |
+| **Weather and sky** | Temperature, rain, wind, UV, sunrise and sunset, moon phase, Kp index (geomagnetic activity) |
+| **3D printer** | Bambu Lab progress, time left, layer and temperatures |
+| **Home server** | Proxmox node, guests and storage, Pi-hole, disk health (Scrutiny), downloads (SABnzbd) |
+| **PC** | CPU, GPU and RAM use, and temperatures |
+
+**Pages**
+
+- **Notes:** a note you write on the web page
+- **Status and event log:** the connection details, and the last 40 things that happened
+- **Energy:** half-hourly Octopus Agile electricity prices (UK), the cheapest two hours, and the grid's carbon intensity
+- **Music:** what your Windows PC is playing, with album art and previous, play/pause and next buttons
+
+**Pop-ups** when a print finishes or fails, a disk or ZFS pool has a problem, a download fails, or electricity is cheap.
+
+**Also:** themes and accent colours, a digital-rain screensaver, burn-in protection, and updates over WiFi that go back to the previous version if the new one crashes.
+
+## What you need
+
+- An **ESP32-2432S028R** board, often sold as the "Cheap Yellow Display" (2.8 inch, 320 x 240, touch)
+- A USB data cable for the first upload
+- A 2.4 GHz WiFi network
+
+Everything else is optional. The printer and home server widgets connect over your own network. AI usage, PC stats and the Music page need a small Python script running on your PC; PC stats and music need Windows.
+
+## Getting started
+
+1. Install [PlatformIO](https://platformio.org/install) and download this repository
+2. Connect the board by USB, and run this in the project folder (on Windows, use PowerShell rather than Git Bash):
+
+   ```
+   pio run -t upload
+   ```
+
+3. Join the **Deskbuddy-Setup** WiFi network from your phone and choose your own network
+4. Open **http://deskbuddy.local** to choose widgets and change settings
+
+If the colours are wrong or the screen stays blank, your board may have the other display chip. `User_Setup.h` is set for **ST7789**; for **ILI9341**, try swapping which of its first two lines is commented out, then upload again.
+
+Until you set a **device password** on the web page, anyone on your network can change Deskbuddy's settings. Setting one also turns on updates over WiFi.
+
+## Setup guide
+
+The [setup guide](SETUP_GUIDE.md) covers everything in detail:
+
+- [Building with PlatformIO](SETUP_GUIDE.md#building-with-platformio), or with [Arduino IDE](SETUP_GUIDE.md#1-install-esp32-board-support)
+- [Building with more free memory](SETUP_GUIDE.md#building-with-more-free-memory), recommended if you connect a printer
+- [Widget screens](SETUP_GUIDE.md#widget-screens)
+- [Updates over WiFi](SETUP_GUIDE.md#10-firmware-updates-over-wifi-ota)
+- [AI usage, PC stats and music](SETUP_GUIDE.md#11-ai-usage-widget-claude-and-chatgpt)
+- [Printer and home server widgets](SETUP_GUIDE.md#12-printer-and-homelab-widgets)
+- [Electricity prices](SETUP_GUIDE.md#13-energy-page-octopus-agile)
+- [Endpoints for scripts](SETUP_GUIDE.md#endpoints-for-scripts)
+- [Troubleshooting](SETUP_GUIDE.md#14-troubleshooting)
+
+## Credits and licence
+
+Deskbuddy was created by [LextZip](https://github.com/LextZip) and is released under the [MIT licence](LICENSE).
+
+- Weather: [Open-Meteo](https://open-meteo.com)
+- Kp index: [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov)
+- Electricity prices: [Octopus Energy](https://octopus.energy)
+- Carbon intensity: [Carbon Intensity API](https://carbonintensity.org.uk)
+- Font: [Chakra Petch](src/fonts_OFL.txt), under the SIL Open Font License 1.1
