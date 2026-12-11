@@ -6,6 +6,11 @@
 # Running it by hand from the Actions tab builds everything and keeps the files as a
 # download on the run's page, without releasing or publishing.
 #
+# It also builds on main, without releasing, when the build setup changes and once
+# a week. That keeps the compiled ESP32 framework in GitHub's cache: a tag's run can
+# use what main saved (not what another tag saved), and GitHub drops anything
+# unused for 7 days. With it, a release takes a few minutes instead of about ten.
+#
 # The installer is pushed to the gh-pages branch. After the first release, turn it on
 # once under Settings > Pages: Deploy from a branch, gh-pages, / (root).
 name: Release
@@ -13,6 +18,15 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths:
+      - platformio.ini
+      - User_Setup.h
+      - .github/workflows/release.yml
+      - tools/build_release.sh
+      - tools/installer_parts.py
+  schedule:
+    - cron: '17 4 * * 1'  # Mondays, 04:17 UTC
   workflow_dispatch:
 
 permissions:
@@ -26,15 +40,15 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       # The lowmem build compiles the ESP32 framework, which takes a while the first
       # time. Keeping the tools between runs makes later releases much quicker.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
@@ -50,8 +64,8 @@ jobs:
           sh tools/build_release.sh "$version"
 
       - name: Keep the files on the run's page
-        if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
         with:
           name: ghostlight
           path: dist
