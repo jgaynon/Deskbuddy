@@ -4,9 +4,10 @@
 
 <p align="center">
   <a href="#what-you-need"><img alt="Board: ESP32-2432S028R" src="https://img.shields.io/badge/board-ESP32--2432S028R-00c8d7?style=flat-square&labelColor=0b1220"></a>
-  <a href="SETUP_GUIDE.md#building-with-platformio"><img alt="Built with PlatformIO" src="https://img.shields.io/badge/built%20with-PlatformIO-ff2bd6?style=flat-square&labelColor=0b1220"></a>
-  <a href="SETUP_GUIDE.md#10-firmware-updates-over-wifi-ota"><img alt="Updates over WiFi" src="https://img.shields.io/badge/updates-over%20WiFi-00c8d7?style=flat-square&labelColor=0b1220"></a>
-  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-ff2bd6?style=flat-square&labelColor=0b1220"></a>
+  <a href="https://jgaynon.github.io/Ghostlight/"><img alt="Install from your browser" src="https://img.shields.io/badge/install-from%20your%20browser-ff2bd6?style=flat-square&labelColor=0b1220"></a>
+  <a href="SETUP_GUIDE.md#building-with-platformio"><img alt="Built with PlatformIO" src="https://img.shields.io/badge/built%20with-PlatformIO-00c8d7?style=flat-square&labelColor=0b1220"></a>
+  <a href="SETUP_GUIDE.md#10-firmware-updates-over-wifi-ota"><img alt="Updates over WiFi" src="https://img.shields.io/badge/updates-over%20WiFi-ff2bd6?style=flat-square&labelColor=0b1220"></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-00c8d7?style=flat-square&labelColor=0b1220"></a>
 </p>
 
 <p align="center">
@@ -57,24 +58,20 @@ Choose from 11 themes and 15 accent colours, add a faint grid or scanlines behin
 ## What you need
 
 - An **ESP32-2432S028R** board, often sold as the "Cheap Yellow Display" (2.8 inch, 320 x 240, touch)
-- A USB data cable for the first upload
+- A USB data cable for the first install
 - A 2.4 GHz WiFi network
 
 Everything else is optional. The printer and home server widgets connect over your own network. AI usage, PC stats and the Music page need a small Python script running on your PC (Windows, Linux or macOS; music is Windows only).
 
 ## Getting started
 
-1. Install [PlatformIO](https://platformio.org/install) and download this repository
-2. Connect the board by USB, and run this in the project folder (on Windows, use PowerShell rather than Git Bash):
+1. Open the **[browser installer](https://jgaynon.github.io/Ghostlight/)** in Chrome or Edge, connect the board by USB and press **Install**
+2. Join the **Ghostlight-Setup** WiFi network from your phone and choose your own network
+3. Open **http://ghostlight.local** to choose widgets and change settings
 
-   ```
-   pio run -t upload
-   ```
+If the colours are wrong or the screen stays blank, your board may have the other display chip: install again and pick **ILI9341**.
 
-3. Join the **Ghostlight-Setup** WiFi network from your phone and choose your own network
-4. Open **http://ghostlight.local** to choose widgets and change settings
-
-If the colours are wrong or the screen stays blank, your board may have the other display chip. `User_Setup.h` is set for **ST7789**; for **ILI9341**, try swapping which of its first two lines is commented out, then upload again.
+To build it yourself instead, install [PlatformIO](https://platformio.org/install), download this repository, connect the board and run `pio run -t upload` in the project folder (on Windows, use PowerShell rather than Git Bash). For an ILI9341 display, uncomment `#define GHOSTLIGHT_ILI9341` near the top of `User_Setup.h` first.
 
 Until you set a **device password** on the web page, anyone on your network can change Ghostlight's settings. Setting one also turns on updates over WiFi.
 
@@ -82,6 +79,7 @@ Until you set a **device password** on the web page, anyone on your network can 
 
 The [setup guide](SETUP_GUIDE.md) covers everything in detail:
 
+- [Installing from your browser](SETUP_GUIDE.md#installing-from-your-browser)
 - [Building with PlatformIO](SETUP_GUIDE.md#building-with-platformio), or with [Arduino IDE](SETUP_GUIDE.md#1-install-esp32-board-support)
 - [Building with more free memory](SETUP_GUIDE.md#building-with-more-free-memory), recommended if you connect a printer
 - [Widget screens](SETUP_GUIDE.md#widget-screens)

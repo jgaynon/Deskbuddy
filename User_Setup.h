@@ -1,5 +1,11 @@
-//#define ILI9341_DRIVER
-#define ST7789_DRIVER
+// Display chip. Most boards have an ST7789. For an ILI9341, build with
+// -DGHOSTLIGHT_ILI9341, or uncomment the next line.
+//#define GHOSTLIGHT_ILI9341
+#ifdef GHOSTLIGHT_ILI9341
+  #define ILI9341_DRIVER
+#else
+  #define ST7789_DRIVER
+#endif
 #define TFT_WIDTH 240
 #define TFT_HEIGHT 320
 
