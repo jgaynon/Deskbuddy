@@ -16,7 +16,7 @@ The quickest way: the **[browser installer](https://jgaynon.github.io/Ghostlight
 3. The first time, tick **Erase device**. When reinstalling, leave it unticked to keep your settings
 4. Continue with [step 8](#8-first-boot-and-wifi-setup) to connect it to WiFi
 
-The same files are on the [releases page](https://github.com/jgaynon/Ghostlight/releases): `-full.bin` is the whole flash image for USB tools such as esptool (write it at address 0), and `-update.bin` is for [updates over WiFi](#10-firmware-updates-over-wifi-ota). Both are the [lowmem build](#building-with-more-free-memory).
+The same files are on the [releases page](https://github.com/jgaynon/Ghostlight/releases): `-full.bin` is the whole flash image for USB tools such as esptool (write it at address 0; it also clears the settings and WiFi), and `-update.bin` is for [updates over WiFi](#10-firmware-updates-over-wifi-ota). Both are the [lowmem build](#building-with-more-free-memory).
 
 ## What You Need
 
