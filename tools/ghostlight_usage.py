@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Send Claude and ChatGPT plan usage from this PC to Ghostlight's "AI usage" widget,
-and the PC's CPU, GPU and RAM use to its "PC stats" widget.
+and the PC's CPU, GPU and RAM use to its "PC stats" widget. Runs on Windows, Linux
+and macOS with nothing but Python 3.
 
 Data sources, best first. None of them are official APIs, so any may change:
   * Claude
@@ -19,17 +20,23 @@ Data sources, best first. None of them are official APIs, so any may change:
 Usage:
   python ghostlight_usage.py push --host ghostlight.local --watch 60
   python ghostlight_usage.py push --dry-run         # show what would be sent
+  python ghostlight_usage.py push --ai none ...     # PC stats only
   python ghostlight_usage.py statusline            # as Claude Code's status line
+
+By default it sends the AI services it finds on this PC; --ai claude, --ai chatgpt
+or --ai claude,chatgpt picks them by hand.
 
 The device password (if you set one on Ghostlight) is read from --password or the
 GHOSTLIGHT_PASSWORD environment variable.
 
-PC stats (every --pc-interval seconds, default 3; 0 = off) come from
+PC stats (every --pc-interval seconds, default 3; 0 = off). On Windows they come from
 LibreHardwareMonitor's web server (Options > Remote Web Server, port 8085) when
 it is running, which gives temperatures too. Without it, the script still sends
 CPU load and RAM (from Windows) and the GPU from nvidia-smi if there is one.
+On Linux they come from /proc and /sys, with the GPU from nvidia-smi or the AMD
+driver. On macOS only CPU load and RAM are sent.
 
-Now playing (with --watch; --no-media turns it off): what this PC is playing,
+Now playing (Windows, with --watch; --no-media turns it off): what this PC is playing,
 from the Windows media session (the one behind the volume flyout's media
 controls), Spotify first. A small Windows PowerShell helper reads it, so
 nothing needs installing. The album art is sent once per track, cut to 80x80.
@@ -445,12 +452,37 @@ def chatgpt_row(src, codex_home, codex_exe, now):
 # ---------------------------------------------------------------------------
 # Push to Ghostlight
 # ---------------------------------------------------------------------------
+def ai_services(args):
+    """Which services to send: the ones asked for, or with "auto" the ones used on this PC."""
+    if args.ai != "auto":
+        return args.ai
+    found = []
+    if os.path.isdir(os.path.join(HOME, ".claude")) or os.path.exists(args.cache):
+        found.append("claude")
+    if os.path.isdir(args.codex_home) or find_codex_exe(args.codex_exe):
+        found.append("chatgpt")
+    return found
+
+
+def parse_ai(text):
+    text = text.strip().lower()
+    if text in ("auto", "none"):
+        return "auto" if text == "auto" else []
+    services = [s.strip() for s in text.split(",") if s.strip()]
+    if not services or any(s not in ("claude", "chatgpt") for s in services):
+        raise argparse.ArgumentTypeError("use auto, none, claude, chatgpt or claude,chatgpt")
+    return services
+
+
 def build_payload(args, claude_src, chatgpt_src):
     now = time.time()
-    return {"rows": [
-        claude_row(claude_src, args.cache, now, use_endpoint=not args.no_claude_api),
-        chatgpt_row(chatgpt_src, args.codex_home, args.codex_exe, now),
-    ]}
+    services = ai_services(args)
+    rows = []
+    if "claude" in services:
+        rows.append(claude_row(claude_src, args.cache, now, use_endpoint=not args.no_claude_api))
+    if "chatgpt" in services:
+        rows.append(chatgpt_row(chatgpt_src, args.codex_home, args.codex_exe, now))
+    return {"rows": rows}
 
 
 def send(host, password, payload, timeout=5, path="/api/usage"):
@@ -502,28 +534,113 @@ def _first(sensors, pattern, prefer=()):
     return matches[0][2] if matches else None
 
 
-class _WindowsCpu:
-    """CPU load from GetSystemTimes, between two calls (no extra packages)."""
-
-    def __init__(self):
-        self.last = None
-
-    def percent(self):
-        if sys.platform != "win32":
-            return None
+def _cpu_times():
+    """(idle, total) CPU time so far, or None if this system has no counter for it."""
+    if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
         idle, kernel, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
         if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
             return None
         to_int = lambda ft: (ft.dwHighDateTime << 32) | ft.dwLowDateTime
-        now = (to_int(idle), to_int(kernel), to_int(user))
-        last, self.last = self.last, now
-        if not last:
+        return to_int(idle), to_int(kernel) + to_int(user)  # kernel time includes idle time
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/stat", encoding="ascii") as f:
+                # user nice system idle iowait irq softirq steal (guest time is already in user)
+                times = [int(v) for v in f.readline().split()[1:9]]
+            return times[3] + times[4], sum(times)
+        except (OSError, ValueError, IndexError):
             return None
-        d_idle, d_kernel, d_user = (a - b for a, b in zip(now, last))
-        total = d_kernel + d_user  # kernel time includes idle time
-        return round(100.0 * (total - d_idle) / total, 1) if total > 0 else None
+    return None
+
+
+class _Cpu:
+    """CPU load between two calls (no extra packages)."""
+
+    def __init__(self):
+        self.last = None
+
+    def percent(self):
+        now = _cpu_times()
+        last, self.last = self.last, now
+        if not now or not last:
+            return None
+        total = now[1] - last[1]
+        return round(100.0 * (total - (now[0] - last[0])) / total, 1) if total > 0 else None
+
+
+def _read_number(path, scale=1.0):
+    try:
+        with open(path, encoding="ascii") as f:
+            return float(f.read()) / scale
+    except (OSError, ValueError):
+        return None
+
+
+def _linux_ram_percent():
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            info = {k: float(v.split()[0]) for k, v in (line.split(":", 1) for line in f)}
+        return 100.0 * (1.0 - info["MemAvailable"] / info["MemTotal"])
+    except (OSError, ValueError, KeyError, IndexError, ZeroDivisionError):
+        return None
+
+
+def _linux_cpu_temp():
+    """The CPU package temperature from the kernel's sensors."""
+    for folder in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        try:
+            with open(os.path.join(folder, "name"), encoding="ascii") as f:
+                driver = f.read().strip()
+        except OSError:
+            continue
+        if driver in ("coretemp", "k10temp", "zenpower", "cpu_thermal"):
+            value = _read_number(os.path.join(folder, "temp1_input"), 1000.0)
+            if value is not None:
+                return value
+    for folder in sorted(glob.glob("/sys/class/thermal/thermal_zone*")):
+        try:
+            with open(os.path.join(folder, "type"), encoding="ascii") as f:
+                kind = f.read().strip().lower()
+        except OSError:
+            continue
+        if "x86_pkg" in kind or "cpu" in kind:
+            return _read_number(os.path.join(folder, "temp"), 1000.0)
+    return None
+
+
+def _linux_amd_gpu():
+    """(load %, temperature C) of the first AMD GPU, or (None, None)."""
+    for path in sorted(glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")):
+        load = _read_number(path)
+        temps = sorted(glob.glob(os.path.join(os.path.dirname(path), "hwmon", "hwmon*", "temp1_input")))
+        if load is not None:
+            return load, _read_number(temps[0], 1000.0) if temps else None
+    return None, None
+
+
+def _mac_stats():
+    """CPU load and RAM on macOS: from psutil if it's installed, otherwise from top."""
+    try:
+        import psutil
+        return {"cpu": psutil.cpu_percent(None), "ram": psutil.virtual_memory().percent}
+    except ImportError:
+        pass
+    stats = {}
+    try:
+        # The first of the two samples is the average since the Mac started.
+        out = subprocess.run(["top", "-l", "2", "-n", "0", "-s", "1"], capture_output=True, text=True, timeout=10).stdout
+        idle = re.findall(r"CPU usage:.*?([\d.]+)% idle", out)
+        if idle:
+            stats["cpu"] = round(100.0 - float(idle[-1]), 1)
+        out = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True, timeout=10).stdout
+        free = re.search(r"free percentage: (\d+)%", out)
+        if free:
+            stats["ram"] = 100.0 - float(free.group(1))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return stats
 
 
 def _windows_ram_percent():
@@ -562,11 +679,33 @@ def _nvidia_smi():
 
 class PcStats:
     def __init__(self):
-        self.cpu = _WindowsCpu()
+        self.cpu = _Cpu()
         self.cpu.percent()  # the first reading starts the measurement
 
     def read(self):
-        stats = {"name": socket.gethostname()[:19]}
+        stats = {"name": socket.gethostname().split(".")[0][:19]}
+        if sys.platform == "win32":
+            self._read_lhm(stats)
+        elif sys.platform == "darwin":
+            stats.update(_mac_stats())
+        elif sys.platform.startswith("linux"):
+            stats["ram"] = _linux_ram_percent()
+            stats["cpu_temp"] = _linux_cpu_temp()
+        cpu = self.cpu.percent()
+        if stats.get("cpu") is None:
+            stats["cpu"] = cpu
+        if stats.get("ram") is None:
+            stats["ram"] = _windows_ram_percent()
+        if stats.get("gpu") is None:
+            stats["gpu"], gpu_temp = _nvidia_smi()
+            if stats["gpu"] is None:
+                stats["gpu"], gpu_temp = _linux_amd_gpu()
+            if stats.get("gpu_temp") is None:
+                stats["gpu_temp"] = gpu_temp
+        return {k: (round(v, 1) if isinstance(v, float) else v) for k, v in stats.items() if v is not None}
+
+    @staticmethod
+    def _read_lhm(stats):
         try:
             s = _lhm_sensors()
             stats["cpu"] = _first(s, r"/(amdcpu|intelcpu)/\d+/load/0")
@@ -577,17 +716,6 @@ class PcStats:
             stats["ram"] = _first(s, r"/ram/load/0")
         except (urllib.error.URLError, OSError, ValueError):
             pass  # LibreHardwareMonitor isn't running: use what Windows and nvidia-smi give
-        if stats.get("cpu") is None:
-            stats["cpu"] = self.cpu.percent()
-        else:
-            self.cpu.percent()
-        if stats.get("ram") is None:
-            stats["ram"] = _windows_ram_percent()
-        if stats.get("gpu") is None:
-            stats["gpu"], gpu_temp = _nvidia_smi()
-            if stats.get("gpu_temp") is None:
-                stats["gpu_temp"] = gpu_temp
-        return {k: (round(v, 1) if isinstance(v, float) else v) for k, v in stats.items() if v is not None}
 
 
 FIRMWARE_STATUS = os.path.join(STATE_DIR, "firmware_status.json")
@@ -1037,6 +1165,10 @@ class FirmwareWatcher:
 
 def push_once(args, password, claude_src, chatgpt_src):
     payload = build_payload(args, claude_src, chatgpt_src)
+    if not payload["rows"]:  # none wanted or none found: leave the widget to other scripts
+        if args.dry_run:
+            print("AI usage: nothing to send")
+        return
     if args.dry_run:
         print(json.dumps(payload, indent=2))
         return
@@ -1140,6 +1272,8 @@ def main():
     p_push.add_argument("--cache", default=DEFAULT_CACHE, help="Claude limits cache written by statusline mode")
     p_push.add_argument("--codex-home", default=CODEX_HOME, help="Codex CLI folder (default: ~/.codex)")
     p_push.add_argument("--codex-exe", default=None, help="path to codex.exe (default: found automatically)")
+    p_push.add_argument("--ai", type=parse_ai, default="auto", metavar="SERVICES",
+                        help="AI usage to send: auto (what's used on this PC), none, claude, chatgpt or claude,chatgpt")
     p_push.add_argument("--no-claude-api", action="store_true",
                         help="don't call Anthropic's usage endpoint; use only the status line cache")
     p_push.add_argument("--pc-interval", type=int, default=3, metavar="SECONDS",

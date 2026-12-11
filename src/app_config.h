@@ -137,7 +137,11 @@ enum HomeWidgetType {
   HOME_WIDGET_PC,
   HOME_WIDGET_PIHOLE,
   HOME_WIDGET_DISKS,
-  HOME_WIDGET_DOWNLOADS
+  HOME_WIDGET_DOWNLOADS,
+  HOME_WIDGET_CUSTOM_1,     // custom.h; keep the four in order
+  HOME_WIDGET_CUSTOM_2,
+  HOME_WIDGET_CUSTOM_3,
+  HOME_WIDGET_CUSTOM_4
 };
 
 // Widget screens: each has 3 rows of 2 cells. A full-width widget in a row's
@@ -152,27 +156,42 @@ struct ScreenConfig {
 
 // Connections to other devices on the network. Secrets never leave the device:
 // the settings page only shows whether they are set.
+//
+// Most kinds of device can be one of several services. The first of each is the
+// one that used to be the only choice, so older settings keep working. Changing
+// the service drops the saved secret (handleSave), so it isn't sent to the new one.
+enum PrinterKind : uint8_t { PRINTER_BAMBU = 0, PRINTER_KLIPPER, PRINTER_OCTOPRINT, PRINTER_KINDS };
+enum ServerKind : uint8_t { SERVER_PROXMOX = 0, SERVER_GLANCES, SERVER_KINDS };
+enum BlockerKind : uint8_t { BLOCKER_PIHOLE = 0, BLOCKER_ADGUARD, BLOCKER_KINDS };
+enum DownloadsKind : uint8_t { DOWNLOADS_SABNZBD = 0, DOWNLOADS_QBITTORRENT, DOWNLOADS_TRANSMISSION, DOWNLOADS_KINDS };
+
 constexpr int8_t AGILE_BELOW_OFF = -100;
 struct IntegrationConfig {
-  char pveHost[64];     // Proxmox VE, e.g. 192.168.1.10 or pve.lan:8006
-  char pveNode[32];     // optional; empty = first node
-  char pveTokenId[64];  // e.g. root@pam!ghostlight
-  char pveSecret[64];   // the token's UUID
-  char pveStorage[24];  // storage for the small widget; empty = the fullest
-  char bblHost[40];     // Bambu Lab printer IP address
-  char bblSerial[24];
-  char bblCode[16];     // LAN access code (shown on the printer)
+  uint8_t serverKind;   // ServerKind
+  char serverHost[64];  // e.g. 192.168.1.10, pve.lan:8006 or 192.168.1.10:61208
+  char serverNode[32];  // Proxmox; optional, empty = first node
+  char serverUser[64];  // Proxmox: token ID, e.g. root@pam!ghostlight. Glances: user name, optional
+  char serverSecret[64];  // Proxmox: the token's UUID. Glances: password, optional
+  char serverStorage[24];  // storage for the small widget; empty = the fullest
+  uint8_t printerKind;  // PrinterKind
+  char printerHost[64];
+  char printerSerial[24];  // Bambu Lab only
+  char printerSecret[64];  // Bambu Lab: LAN access code (shown on the printer). Others: API key
   char agileRegion[2];  // Octopus Agile region letter A-P; empty = off
   char agileProduct[28];  // empty = AGILE_DEFAULT_PRODUCT
   bool agileAlerts;       // pop up about the cheapest two hours
   int8_t agileAlertBelow;  // pop up at this price or less, pence; AGILE_BELOW_OFF = don't
   uint8_t agileQuietFrom;  // no price pop-ups from this hour...
   uint8_t agileQuietTo;    // ...until this one; the same = no quiet hours
-  char piholeHost[64];    // Pi-hole address, e.g. 192.168.1.2; empty = off
-  char piholePassword[64];  // optional: Pi-hole password or app password
+  uint8_t blockerKind;    // BlockerKind
+  char blockerHost[64];   // e.g. 192.168.1.2; empty = off
+  char blockerUser[32];   // AdGuard Home only
+  char blockerPassword[64];  // optional; for Pi-hole, its password or an app password
   char scrutinyHost[64];  // Scrutiny web address, e.g. 192.168.1.20:8080
-  char sabHost[64];       // SABnzbd address, e.g. 192.168.1.30:8080
-  char sabKey[48];        // SABnzbd API key
+  uint8_t downloadsKind;  // DownloadsKind
+  char downloadsHost[64];  // e.g. 192.168.1.30:8080
+  char downloadsUser[32];  // qBittorrent and Transmission, optional
+  char downloadsSecret[64];  // SABnzbd: API key. Others: password, optional
 };
 
 // Hourly weather for the graphs: 24 hours back, the current hour and 11 ahead.

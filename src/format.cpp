@@ -39,10 +39,6 @@ String ipText() {
   return WiFi.localIP().toString();
 }
 
-bool useUsRegionFormat() {
-  return regionFormatKey == "us";
-}
-
 bool use12HourClock() {
   return clockFormatKey == "12";
 }
@@ -57,8 +53,20 @@ String formatClockParts(const struct tm& tmValue, bool withSeconds) {
 }
 
 String formatDateParts(const struct tm& tmValue) {
+  const char* pattern = regionFormatKey == "us"      ? "%a %m/%d/%Y"
+                        : regionFormatKey == "slash" ? "%a %d/%m/%Y"
+                        : regionFormatKey == "iso"   ? "%a %Y-%m-%d" : "%a %d.%m.%Y";
   char buf[32];
-  strftime(buf, sizeof(buf), useUsRegionFormat() ? "%a %m/%d/%Y" : "%a %d.%m.%Y", &tmValue);
+  strftime(buf, sizeof(buf), pattern, &tmValue);
+  return String(buf);
+}
+
+String formatDayMonth(const struct tm& tmValue) {
+  const char* pattern = regionFormatKey == "us"      ? "%m/%d"
+                        : regionFormatKey == "slash" ? "%d/%m"
+                        : regionFormatKey == "iso"   ? "%m-%d" : "%d.%m";
+  char buf[8];
+  strftime(buf, sizeof(buf), pattern, &tmValue);
   return String(buf);
 }
 
@@ -121,15 +129,17 @@ String rainText() {
   return String(precipMm, 1) + "mm";
 }
 
+float windInUnit(float metresPerSecond) {
+  if (windUnitKey == "kmh") return metresPerSecond * 3.6f;
+  if (windUnitKey == "mph") return metresPerSecond * 2.236936f;
+  if (windUnitKey == "kn") return metresPerSecond * 1.943844f;
+  return metresPerSecond;
+}
+
 String windText() {
-  if (isnan(windSpeedMs)) return unitKey == "imperial" ? "--.-mph" : "--.-m/s";
-
-  if (unitKey == "imperial") {
-    float mph = windSpeedMs * 2.236936f;
-    return String(mph, 1) + "mph";
-  }
-
-  return String(windSpeedMs, 1) + "m/s";
+  const char* unit = windUnitKey == "kmh" ? "km/h" : windUnitKey == "mph" ? "mph" : windUnitKey == "kn" ? "kn" : "m/s";
+  if (isnan(windSpeedMs)) return String("--.-") + unit;
+  return String(windInUnit(windSpeedMs), 1) + unit;
 }
 
 String windDirectionText() {

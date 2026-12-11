@@ -263,6 +263,7 @@ void handleInfoGet() {
   diag["fetcher_stack_free"] = fetcherStackFree();
   diag["loop_stack_free"] = uxTaskGetStackHighWaterMark(nullptr);
   diag["mqtt_largest_message"] = printerLargestMessage;
+  diag["settings_space_free"] = prefs.freeEntries();  // of 630; each 32 bytes
   doc["wifi_rssi"] = WiFi.RSSI();
   JsonObject events = doc["event_log"].to<JsonObject>();
   events["count"] = eventLogCount();
@@ -280,6 +281,7 @@ void handleInfoGet() {
   JsonObject p = doc["printer"].to<JsonObject>();
   p["configured"] = printer.configured;
   p["connected"] = printer.connected;
+  p["service"] = printerServiceName(integrations.printerKind);
   if (printer.problem[0]) p["problem"] = printer.problem;
   if (printer.hasData) {
     p["state"] = printer.state;
@@ -289,7 +291,8 @@ void handleInfoGet() {
   }
 
   PveStatus pve = pveSnapshot();
-  JsonObject x = doc["proxmox"].to<JsonObject>();
+  JsonObject x = doc["server"].to<JsonObject>();
+  x["service"] = serverServiceName(integrations.serverKind);
   x["configured"] = pve.configured;
   x["ok"] = pve.ok;
   if (pve.problem[0]) x["problem"] = pve.problem;
@@ -326,7 +329,8 @@ void handleInfoGet() {
   }
 
   PiholeStatus ph = piholeSnapshot();
-  JsonObject phj = doc["pihole"].to<JsonObject>();
+  JsonObject phj = doc["ad_blocker"].to<JsonObject>();
+  phj["service"] = blockerServiceName(integrations.blockerKind);
   phj["configured"] = ph.configured;
   phj["ok"] = ph.ok;
   if (ph.problem[0]) phj["problem"] = ph.problem;
@@ -353,6 +357,7 @@ void handleInfoGet() {
   }
   DownloadsStatus dl = downloadsSnapshot();
   JsonObject dlj = doc["downloads"].to<JsonObject>();
+  dlj["service"] = downloadsServiceName(integrations.downloadsKind);
   dlj["configured"] = dl.configured;
   dlj["ok"] = dl.ok;
   if (dl.problem[0]) dlj["problem"] = dl.problem;
@@ -367,6 +372,23 @@ void handleInfoGet() {
     static uint16_t speeds[DOWNLOADS_HISTORY];
     dlj["history_points"] = downloadsHistorySnapshot(speeds);
     dlj["newest_failed_at"] = downloadsNewestFailedAt();
+  }
+
+  JsonArray custom = doc["custom"].to<JsonArray>();
+  for (int i = 0; i < CUSTOM_COUNT; i++) {
+    CustomStatus cs = customSnapshot(i);
+    JsonObject o = custom.add<JsonObject>();
+    o["widget"] = i + 1;
+    o["configured"] = cs.configured;
+    if (!cs.configured) continue;
+    o["name"] = cs.name;
+    o["ok"] = cs.ok;
+    if (cs.problem[0]) o["problem"] = cs.problem;
+    if (!cs.hasData) continue;
+    if (cs.numeric) o["value"] = cs.number;
+    else o["value"] = cs.text;
+    if (cs.unit[0]) o["unit"] = cs.unit;
+    if (cs.percent >= 0) o["percent"] = lroundf(cs.percent);
   }
 
   AgileSummary agile = agileSummary();
@@ -622,6 +644,7 @@ void setupWebServer() {
   server.on("/api/media/art", HTTP_POST, handleMediaArtDone, handleMediaArtUpload);
   server.on("/api/usage", HTTP_POST, handleUsagePost);
   server.on("/api/pc", HTTP_POST, handlePcPost);
+  server.on("/api/custom", HTTP_POST, handleCustomPost);
   server.on("/api/usage", HTTP_GET, handleUsageGet);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/update", HTTP_GET, handleUpdatePage);

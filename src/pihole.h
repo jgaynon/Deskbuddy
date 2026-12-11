@@ -1,4 +1,4 @@
-// Pi-hole (v6) status: queries today, how many were blocked, and the last 24
+// Ad blocker (Pi-hole v6 or AdGuard Home) status: queries today, how many were blocked, and the last 24
 // hours by the hour for the graph.
 #pragma once
 
@@ -17,7 +17,7 @@ struct PiholeStatus {
   float percent;     // % blocked
   int clients;       // active clients
   uint32_t listed;   // domains on the block lists
-  int historyCount;  // hourly, oldest first
+  int historyCount;  // hourly, oldest first (AdGuard: daily when it keeps more than a day)
   uint16_t historyTotal[PIHOLE_HISTORY];
   uint16_t historyBlocked[PIHOLE_HISTORY];
 };

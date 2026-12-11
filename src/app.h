@@ -31,6 +31,7 @@
 #include "agile.h"
 #include "pihole.h"
 #include "homelab.h"
+#include "custom.h"
 #include "graph.h"
 #include "fetcher.h"
 #include "moon.h"

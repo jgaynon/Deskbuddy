@@ -30,9 +30,10 @@ Ghostlight turns a cheap ESP32 touchscreen into a small dashboard for your desk.
 |---|---|
 | **Everyday** | Clock, week number, focus timer, AI usage (Claude and ChatGPT/Codex plan limits) |
 | **Weather and sky** | Temperature, rain, wind, UV, sunrise and sunset, moon phase, Kp index (geomagnetic activity) |
-| **3D printer** | Bambu Lab progress, time left, layer and temperatures |
-| **Home server** | Proxmox node, guests and storage, Pi-hole, disk health (Scrutiny), downloads (SABnzbd) |
+| **3D printer** | Progress, time left, layer and temperatures, from Bambu Lab, Klipper or OctoPrint |
+| **Home server** | Load, containers and storage (Proxmox or Glances), ad blocker (Pi-hole or AdGuard Home), disk health (Scrutiny), downloads (SABnzbd, qBittorrent or Transmission) |
 | **PC** | CPU, GPU and RAM use, and temperatures |
+| **Your own** | Four widgets for any number or short text, fetched from an address (Home Assistant, Prometheus, your own script) or sent to Ghostlight |
 
 **Pages**
 
@@ -59,7 +60,7 @@ Choose from 11 themes and 15 accent colours, add a faint grid or scanlines behin
 - A USB data cable for the first upload
 - A 2.4 GHz WiFi network
 
-Everything else is optional. The printer and home server widgets connect over your own network. AI usage, PC stats and the Music page need a small Python script running on your PC; PC stats and music need Windows.
+Everything else is optional. The printer and home server widgets connect over your own network. AI usage, PC stats and the Music page need a small Python script running on your PC (Windows, Linux or macOS; music is Windows only).
 
 ## Getting started
 
@@ -86,7 +87,7 @@ The [setup guide](SETUP_GUIDE.md) covers everything in detail:
 - [Widget screens](SETUP_GUIDE.md#widget-screens)
 - [Updates over WiFi](SETUP_GUIDE.md#10-firmware-updates-over-wifi-ota)
 - [AI usage, PC stats and music](SETUP_GUIDE.md#11-ai-usage-widget-claude-and-chatgpt)
-- [Printer and home server widgets](SETUP_GUIDE.md#12-printer-and-homelab-widgets)
+- [Printer, home server and custom widgets](SETUP_GUIDE.md#12-printer-home-server-and-custom-widgets)
 - [Electricity prices](SETUP_GUIDE.md#13-energy-page-octopus-agile)
 - [Endpoints for scripts](SETUP_GUIDE.md#endpoints-for-scripts)
 - [Troubleshooting](SETUP_GUIDE.md#14-troubleshooting)

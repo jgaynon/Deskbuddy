@@ -19,7 +19,7 @@ void drawMoonWidget(int x, int y, int w, int h, uint32_t& cache, bool force = fa
 void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache, bool force = false,
                 bool graph = false);
 
-// widgets_lab.cpp: other devices on the network
+// widgets_lab.cpp: other devices on the network, and custom widgets
 extern bool printerDemo;  // /api/widget?demo=1: draw a sample print
 void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, bool wide);
 void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
@@ -30,5 +30,6 @@ void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force = fals
 void drawPiholeWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawDisksWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
 void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force = false);
+void drawCustomWidget(int index, int x, int y, int w, int h, uint32_t& cache, bool force = false);
 String thousandsText(uint32_t n);  // 137167 -> "137,167"
 String compactCount(uint32_t n);   // 2140 -> "2.1k"

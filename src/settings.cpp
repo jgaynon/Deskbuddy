@@ -18,14 +18,18 @@ const WidgetInfo WIDGET_CATALOG[] = {
   {HOME_WIDGET_MOON,         "moon",        "Moon phase",               false},
   {HOME_WIDGET_PRINTER,      "printer",     "3D printer",               false},
   {HOME_WIDGET_PRINTER_WIDE, "printerwide", "3D printer (full width)",  true},
-  {HOME_WIDGET_PVE_NODE,     "pvenode",     "Proxmox node",             false},
-  {HOME_WIDGET_PVE_GUESTS,   "pveguests",   "Proxmox VMs/containers",   false},
-  {HOME_WIDGET_PVE_STORAGE,  "pvestorage",  "Proxmox storage",          false},
-  {HOME_WIDGET_PVE_STORAGE_WIDE, "pvestoragewide", "Proxmox storage (full width)", true},
+  {HOME_WIDGET_PVE_NODE,     "pvenode",     "Server load",              false},  // keys from when it was Proxmox only
+  {HOME_WIDGET_PVE_GUESTS,   "pveguests",   "Server VMs/containers",    false},
+  {HOME_WIDGET_PVE_STORAGE,  "pvestorage",  "Server storage",           false},
+  {HOME_WIDGET_PVE_STORAGE_WIDE, "pvestoragewide", "Server storage (full width)", true},
   {HOME_WIDGET_PC,           "pc",          "PC stats",                 false},
-  {HOME_WIDGET_PIHOLE,       "pihole",      "Pi-hole",                  false},
-  {HOME_WIDGET_DISKS,        "disks",       "Disk health (Scrutiny)",   false},
-  {HOME_WIDGET_DOWNLOADS,    "downloads",   "Downloads (SABnzbd)",      false},
+  {HOME_WIDGET_PIHOLE,       "pihole",      "Ad blocker",               false},
+  {HOME_WIDGET_DISKS,        "disks",       "Disk health",              false},
+  {HOME_WIDGET_DOWNLOADS,    "downloads",   "Downloads",                false},
+  {HOME_WIDGET_CUSTOM_1,     "custom1",     "Custom 1",                 false},
+  {HOME_WIDGET_CUSTOM_2,     "custom2",     "Custom 2",                 false},
+  {HOME_WIDGET_CUSTOM_3,     "custom3",     "Custom 3",                 false},
+  {HOME_WIDGET_CUSTOM_4,     "custom4",     "Custom 4",                 false},
 };
 const size_t WIDGET_CATALOG_COUNT = sizeof(WIDGET_CATALOG) / sizeof(WIDGET_CATALOG[0]);
 
@@ -154,27 +158,59 @@ void loadScreens() {
   }
 }
 
+const char* printerServiceName(uint8_t kind) {
+  const char* const names[PRINTER_KINDS] = {"Bambu Lab", "Klipper", "OctoPrint"};
+  return names[kind < PRINTER_KINDS ? kind : 0];
+}
+
+const char* serverServiceName(uint8_t kind) {
+  const char* const names[SERVER_KINDS] = {"Proxmox", "Glances"};
+  return names[kind < SERVER_KINDS ? kind : 0];
+}
+
+const char* blockerServiceName(uint8_t kind) {
+  const char* const names[BLOCKER_KINDS] = {"Pi-hole", "AdGuard"};
+  return names[kind < BLOCKER_KINDS ? kind : 0];
+}
+
+const char* downloadsServiceName(uint8_t kind) {
+  const char* const names[DOWNLOADS_KINDS] = {"SABnzbd", "qBittorrent", "Transmission"};
+  return names[kind < DOWNLOADS_KINDS ? kind : 0];
+}
+
+// The stored names (pveHost, bblCode, sabKey...) are from when each kind of
+// device could only be one service. They stay, so nobody loses their settings.
 void loadIntegrations() {
   IntegrationConfig cfg = {};
-  loadString("pveHost", cfg.pveHost, sizeof(cfg.pveHost));
-  loadString("pveNode", cfg.pveNode, sizeof(cfg.pveNode));
-  loadString("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId));
-  loadString("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret));
-  loadString("pveStore", cfg.pveStorage, sizeof(cfg.pveStorage));
-  loadString("bblHost", cfg.bblHost, sizeof(cfg.bblHost));
-  loadString("bblSerial", cfg.bblSerial, sizeof(cfg.bblSerial));
-  loadString("bblCode", cfg.bblCode, sizeof(cfg.bblCode));
+  auto loadKind = [](const char* key, uint8_t kinds) -> uint8_t {
+    uint8_t kind = prefs.getUChar(key, 0);
+    return kind < kinds ? kind : 0;
+  };
+  cfg.serverKind = loadKind("srvKind", SERVER_KINDS);
+  cfg.printerKind = loadKind("prnKind", PRINTER_KINDS);
+  cfg.blockerKind = loadKind("blkKind", BLOCKER_KINDS);
+  cfg.downloadsKind = loadKind("dlKind", DOWNLOADS_KINDS);
+  loadString("blkUser", cfg.blockerUser, sizeof(cfg.blockerUser));
+  loadString("dlUser", cfg.downloadsUser, sizeof(cfg.downloadsUser));
+  loadString("pveHost", cfg.serverHost, sizeof(cfg.serverHost));
+  loadString("pveNode", cfg.serverNode, sizeof(cfg.serverNode));
+  loadString("pveTokId", cfg.serverUser, sizeof(cfg.serverUser));
+  loadString("pveSecret", cfg.serverSecret, sizeof(cfg.serverSecret));
+  loadString("pveStore", cfg.serverStorage, sizeof(cfg.serverStorage));
+  loadString("bblHost", cfg.printerHost, sizeof(cfg.printerHost));
+  loadString("bblSerial", cfg.printerSerial, sizeof(cfg.printerSerial));
+  loadString("bblCode", cfg.printerSecret, sizeof(cfg.printerSecret));
   loadString("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion));
   loadString("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct));
   cfg.agileAlerts = prefs.getBool("agAlerts", true);
   cfg.agileAlertBelow = prefs.getChar("agBelow", 0);
   cfg.agileQuietFrom = prefs.getUChar("agQuiet0", 22) % 24;
   cfg.agileQuietTo = prefs.getUChar("agQuiet1", 7) % 24;
-  loadString("phHost", cfg.piholeHost, sizeof(cfg.piholeHost));
-  loadString("phPass", cfg.piholePassword, sizeof(cfg.piholePassword));
+  loadString("phHost", cfg.blockerHost, sizeof(cfg.blockerHost));
+  loadString("phPass", cfg.blockerPassword, sizeof(cfg.blockerPassword));
   loadString("scrHost", cfg.scrutinyHost, sizeof(cfg.scrutinyHost));
-  loadString("sabHost", cfg.sabHost, sizeof(cfg.sabHost));
-  loadString("sabKey", cfg.sabKey, sizeof(cfg.sabKey));
+  loadString("sabHost", cfg.downloadsHost, sizeof(cfg.downloadsHost));
+  loadString("sabKey", cfg.downloadsSecret, sizeof(cfg.downloadsSecret));
   lockData();
   integrations = cfg;
   integrationsVersion++;
@@ -182,25 +218,31 @@ void loadIntegrations() {
 }
 
 void saveIntegrations(const IntegrationConfig& cfg) {
-  prefs.putString("pveHost", cfg.pveHost);
-  prefs.putString("pveNode", cfg.pveNode);
-  prefs.putString("pveTokId", cfg.pveTokenId);
-  prefs.putString("pveSecret", cfg.pveSecret);
-  prefs.putString("pveStore", cfg.pveStorage);
-  prefs.putString("bblHost", cfg.bblHost);
-  prefs.putString("bblSerial", cfg.bblSerial);
-  prefs.putString("bblCode", cfg.bblCode);
+  prefs.putUChar("srvKind", cfg.serverKind);
+  prefs.putUChar("prnKind", cfg.printerKind);
+  prefs.putUChar("blkKind", cfg.blockerKind);
+  prefs.putUChar("dlKind", cfg.downloadsKind);
+  prefs.putString("blkUser", cfg.blockerUser);
+  prefs.putString("dlUser", cfg.downloadsUser);
+  prefs.putString("pveHost", cfg.serverHost);
+  prefs.putString("pveNode", cfg.serverNode);
+  prefs.putString("pveTokId", cfg.serverUser);
+  prefs.putString("pveSecret", cfg.serverSecret);
+  prefs.putString("pveStore", cfg.serverStorage);
+  prefs.putString("bblHost", cfg.printerHost);
+  prefs.putString("bblSerial", cfg.printerSerial);
+  prefs.putString("bblCode", cfg.printerSecret);
   prefs.putString("agRegion", cfg.agileRegion);
   prefs.putString("agProduct", cfg.agileProduct);
   prefs.putBool("agAlerts", cfg.agileAlerts);
   prefs.putChar("agBelow", cfg.agileAlertBelow);
   prefs.putUChar("agQuiet0", cfg.agileQuietFrom);
   prefs.putUChar("agQuiet1", cfg.agileQuietTo);
-  prefs.putString("phHost", cfg.piholeHost);
-  prefs.putString("phPass", cfg.piholePassword);
+  prefs.putString("phHost", cfg.blockerHost);
+  prefs.putString("phPass", cfg.blockerPassword);
   prefs.putString("scrHost", cfg.scrutinyHost);
-  prefs.putString("sabHost", cfg.sabHost);
-  prefs.putString("sabKey", cfg.sabKey);
+  prefs.putString("sabHost", cfg.downloadsHost);
+  prefs.putString("sabKey", cfg.downloadsSecret);
 }
 
 // The fetch task's copy of the settings, refreshed only when they change
@@ -350,6 +392,14 @@ void appendTimezoneOptions(Print& page, const String& selectedKey) {
   }
 }
 
+String sanitizeWindUnit(const String& key) {
+  return key == "kmh" || key == "mph" || key == "kn" ? key : String("ms");
+}
+
+String sanitizeDateFormat(const String& key) {
+  return key == "us" || key == "slash" || key == "iso" ? key : String("europe");
+}
+
 // =========================================================
 // THEME / SETTINGS
 // =========================================================
@@ -455,6 +505,8 @@ void loadStoredSettings() {
   LNG              = prefs.getFloat("lng", 13.4050f);
   sleepIntervalMin = prefs.getInt("sleepMin", 10);
   unitKey          = prefs.getString("units", "metric");
+  // Before wind had its own setting, it followed the units.
+  windUnitKey      = sanitizeWindUnit(prefs.getString("wind", unitKey == "imperial" ? "mph" : "ms"));
   regionFormatKey  = prefs.getString("region", "europe");
   // Before the clock had its own setting, the US date format also meant 12-hour time.
   clockFormatKey   = prefs.getString("clock", regionFormatKey == "us" ? "12" : "24");
@@ -470,6 +522,7 @@ void loadStoredSettings() {
   screensaverMin   = prefs.getInt("ssMin", 0);
   loadScreens();
   loadIntegrations();
+  loadCustomWidgets();
 
   for (int i = 0; i < 6; i++) {
     String key = String("timer") + String(i);
@@ -477,7 +530,7 @@ void loadStoredSettings() {
   }
 
   if (unitKey != "metric" && unitKey != "imperial") unitKey = "metric";
-  if (regionFormatKey != "europe" && regionFormatKey != "us") regionFormatKey = "europe";
+  regionFormatKey = sanitizeDateFormat(regionFormatKey);
   if (clockFormatKey != "24" && clockFormatKey != "12") clockFormatKey = "24";
   buddyNickname.trim();
   applyThemeByKey(accent, bg);

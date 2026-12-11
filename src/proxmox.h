@@ -1,4 +1,5 @@
-// Proxmox VE status: node load, guests and storage, from the cluster API.
+// A server's load, guests and storage: from Proxmox VE (proxmox.cpp) or Glances
+// (glances.cpp). The names say "pve" because Proxmox came first.
 #pragma once
 
 constexpr int PVE_MAX_STORAGES = 8;
@@ -10,7 +11,7 @@ struct PveStorage {
 };
 
 struct PveStatus {
-  bool configured;     // host, token ID and secret are set
+  bool configured;
   bool ok;             // the last poll worked
   bool hasData;        // a poll has worked at least once
   char problem[24];
@@ -19,7 +20,7 @@ struct PveStatus {
   double memUsed;      // bytes
   double memTotal;
   uint32_t uptimeSec;
-  int guestsRunning;   // VMs and containers, templates excluded, whole cluster
+  int guestsRunning;   // Proxmox: VMs and containers in the whole cluster, no templates. Glances: containers
   int guestsTotal;
   char storage[24];    // the storage chosen in the settings, else the fullest
   double storageUsed;
@@ -43,5 +44,6 @@ void pveHistorySnapshot(PveHistory& out);
 bool takePveAlert(char* title, size_t titleSize, char* detail, size_t detailSize);
 
 PveStatus pveSnapshot();
+bool glancesPoll(const IntegrationConfig& cfg, PveStatus& out, const char*& problem);  // fetch task
 void ensureProxmox();        // fetch task: polls every PROXMOX_INTERVAL_SEC
 void proxmoxRefreshNow();

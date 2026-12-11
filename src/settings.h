@@ -25,6 +25,12 @@ void screenCellsFromText(ScreenConfig& screen, const String& text);
 void saveScreen(int index);
 void loadScreens();
 
+// What to call the chosen service, e.g. "Pi-hole" or "AdGuard".
+const char* printerServiceName(uint8_t kind);
+const char* serverServiceName(uint8_t kind);
+const char* blockerServiceName(uint8_t kind);
+const char* downloadsServiceName(uint8_t kind);
+
 void loadIntegrations();
 void saveIntegrations(const IntegrationConfig& cfg);
 IntegrationConfig integrationsSnapshot();
@@ -36,6 +42,8 @@ const char* timezonePosixByKey(const String& key);
 const char* timezoneLabelByKey(const String& key);
 String sanitizeTimezoneKey(const String& key);
 void applyDeviceTimezoneByKey(const String& key);
+String sanitizeWindUnit(const String& key);
+String sanitizeDateFormat(const String& key);
 void appendTimezoneOptions(Print& page, const String& selectedKey);
 void applyThemeByKey(const String& accentKey, const String& bgKey);
 void applyTextColorByKey(const String& key);

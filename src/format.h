@@ -7,10 +7,10 @@ int minutesNowLocal();
 String wifiStatusText();
 String signalText();
 String ipText();
-bool useUsRegionFormat();
 bool use12HourClock();
 String formatClockParts(const struct tm& tmValue, bool withSeconds);
 String formatDateParts(const struct tm& tmValue);
+String formatDayMonth(const struct tm& tmValue);  // without the year
 String formatMinuteOfDay(int minOfDay);
 String formatTimeOfDay(time_t t);  // local time
 String tempText();
@@ -18,6 +18,7 @@ String formatDisplayTemp(float value);
 String tempRangeText();
 String rainText();
 String windText();
+float windInUnit(float metresPerSecond);  // in the chosen unit
 String windDirectionText();
 String kpText();
 String kpLevelText();

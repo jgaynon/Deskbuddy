@@ -1,4 +1,5 @@
-// Home widgets for other devices: the 3D printer and Proxmox VE.
+// Home widgets for other devices: the 3D printer, servers, the PC, ad blockers,
+// disks and downloads, and the custom widgets.
 #include "app.h"
 
 namespace {
@@ -137,7 +138,7 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
     return;
   }
 
-  int bigW = drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, 110, bigColor);
+  int bigW = drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, active || !online ? 110 : 98, bigColor);
 
   if (active) {
     // Temperatures in the top corner, time left and finish time next to the
@@ -187,7 +188,7 @@ void drawPrinterWidget(int x, int y, int w, int h, uint32_t& cache, bool force, 
 }
 
 // =========================================================
-// PROXMOX VE
+// SERVER (PROXMOX VE OR GLANCES)
 // =========================================================
 namespace {
 
@@ -207,7 +208,7 @@ bool drawPveNotice(int x, int y, int w, int h, const char* label, const PveStatu
 // Node name and uptime, then CPU and RAM with bars.
 void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   PveStatus s = pveSnapshot();
-  if (drawPveNotice(x, y, w, h, "Proxmox", s, cache, force)) return;
+  if (drawPveNotice(x, y, w, h, "Server", s, cache, force)) return;
 
   float cpuPct = s.cpu * 100.0f;
   float memPct = s.memTotal > 0 ? (float)(s.memUsed / s.memTotal * 100.0) : -1;
@@ -240,21 +241,22 @@ void drawPveNodeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) 
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
-// Running VMs and containers out of all of them.
+// Running VMs and containers (Glances: containers) out of all of them.
 void drawPveGuestsWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   PveStatus s = pveSnapshot();
-  if (drawPveNotice(x, y, w, h, "Guests", s, cache, force)) return;
+  const char* label = integrations.serverKind == SERVER_GLANCES ? "Containers" : "Guests";
+  if (drawPveNotice(x, y, w, h, label, s, cache, force)) return;
 
   int stopped = s.guestsTotal - s.guestsRunning;
   String value = String(s.guestsRunning) + "/" + String(s.guestsTotal);
-  String detail = !s.ok ? String(s.problem) : (stopped > 0 ? String(stopped) + " stopped" : String("all running"));
+  String detail = !s.ok ? String(s.problem) : (stopped > 0 ? String(stopped) + " stopped" : s.guestsTotal ? String("all running") : String("none found"));
   uint16_t detailColor = !s.ok ? COL_RED : (stopped > 0 ? COL_YELLOW : COL_GREEN);
-  if (unchanged(String("pveguests|") + value + "|" + detail + "|" + String(detailColor), cache, force)) return;
+  if (unchanged(String("pveguests|") + label + value + "|" + detail + "|" + String(detailColor), cache, force)) return;
 
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Guests", 10, CARD_TITLE_Y, TEXT_CAPTION);
+  drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextColor(s.ok ? COL_TEXT : COL_DIM, COL_PANEL);
   drawText(sprSmall, value, 10, CARD_VALUE_Y, TEXT_VALUE);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, detailColor);
@@ -387,7 +389,7 @@ void drawPcWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
 }
 
 // =========================================================
-// PI-HOLE
+// AD BLOCKER (PI-HOLE OR ADGUARD HOME)
 // =========================================================
 String thousandsText(uint32_t n) {
   String digits = String(n);
@@ -410,25 +412,27 @@ String compactCount(uint32_t n) {
 // while blocking is on and red when it is off.
 void drawPiholeWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   PiholeStatus s = piholeSnapshot();
+  const char* name = blockerServiceName(integrations.blockerKind);
   if (!s.configured || !s.hasData) {
     String big = !s.configured ? "Not set up" : (s.problem[0] ? "Offline" : "Connecting");
     String detail = !s.configured ? "See web page" : String(s.problem);
-    if (!unchanged(String("phnotice|") + big + "|" + detail, cache, force)) {
-      drawNoticeCard(x, y, w, h, "Pi-hole", big, detail, COL_DIM);
+    if (!unchanged(String("phnotice|") + name + big + "|" + detail, cache, force)) {
+      drawNoticeCard(x, y, w, h, name, big, detail, COL_DIM);
     }
     return;
   }
 
   String big = s.blocking ? String(s.percent, 1) + "%" : String("Off");
-  String detail = !s.ok ? String(s.problem) : s.blocking ? thousandsText(s.blocked) + " blocked" : String("Blocking disabled");
+  String detail = !s.ok ? String(s.problem) : s.blocking ? thousandsText(s.blocked) + " blocked" : String("Blocking is off");
+  if (s.ok && s.blocking && measureText(tft, detail, TEXT_CAPTION) > w - 20) detail = compactCount(s.blocked) + " blocked";
   uint16_t bigColor = !s.ok ? COL_DIM : s.blocking ? COL_TEXT : COL_RED;
   uint16_t dot = !s.ok ? COL_DIM : s.blocking ? COL_GREEN : COL_RED;
-  if (unchanged(String("pihole|") + big + "|" + detail + "|" + bigColor + "|" + dot, cache, force)) return;
+  if (unchanged(String("pihole|") + name + big + "|" + detail + "|" + bigColor + "|" + dot, cache, force)) return;
 
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, "Pi-hole", 10, CARD_TITLE_Y, TEXT_CAPTION);
+  drawText(sprSmall, name, 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.fillCircle(w - 13, CARD_TITLE_Y + 3, 3, dot);  // centred on the title
   drawBigValue(sprSmall, big, 10, CARD_VALUE_Y, w - 20, bigColor);
   drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, !s.ok ? COL_RED : COL_ACCENT);
@@ -467,7 +471,7 @@ void drawDisksWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
 }
 
 // =========================================================
-// DOWNLOADS (SABNZBD)
+// DOWNLOADS (SABNZBD, QBITTORRENT OR TRANSMISSION)
 // =========================================================
 namespace {
 
@@ -586,6 +590,50 @@ void drawDownloadsWidget(int x, int y, int w, int h, uint32_t& cache, bool force
     sprSmall.setTextColor(rightColor, COL_PANEL);
     drawText(sprSmall, right, w - 10, textY, font);
     sprSmall.setTextDatum(TL_DATUM);
+  }
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+// =========================================================
+// CUSTOM
+// =========================================================
+// A name, a big number or text with its unit, and either a bar or a line of text.
+void drawCustomWidget(int index, int x, int y, int w, int h, uint32_t& cache, bool force) {
+  CustomStatus s = customSnapshot(index);
+  if (!s.hasData) {
+    String big = !s.configured ? "Not set up" : s.problem[0] ? "Offline" : s.fetched ? "Loading" : "Waiting";
+    String detail = !s.configured ? "See web page" : s.problem[0] ? String(s.problem) : s.fetched ? String("") : String("Nothing sent yet");
+    if (!unchanged(String("cunotice|") + s.name + "|" + big + "|" + detail, cache, force)) {
+      drawNoticeCard(x, y, w, h, s.name, big, detail, COL_DIM);
+    }
+    return;
+  }
+
+  bool bar = s.percent >= 0;
+  String detail = s.ok ? String(s.detail) : String(s.problem);
+  if (unchanged(String("custom|") + s.name + "|" + s.text + "|" + s.unit + "|" + detail + "|" + (int)s.percent + "|" + s.ok,
+                cache, force)) {
+    return;
+  }
+
+  makeSpriteCard(sprSmall, w, h);
+  sprSmall.setTextDatum(TL_DATUM);
+  sprSmall.setTextColor(COL_DIM, COL_PANEL);
+  drawText(sprSmall, fitText(sprSmall, s.name, TEXT_CAPTION, w - 20), 10, CARD_TITLE_Y, TEXT_CAPTION);
+  // The unit goes after the number, the way "MB/s" does on the downloads widget.
+  int unitW = s.unit[0] ? measureText(sprSmall, s.unit, TEXT_BODY) + 4 : 0;
+  int valueY = bar || detail.length() ? CARD_VALUE_Y : CARD_VALUE_Y_ALONE;
+  int valueW = drawBigValue(sprSmall, s.text, 10, valueY, w - 20 - unitW, s.ok ? COL_TEXT : COL_DIM);
+  if (unitW) {
+    sprSmall.setTextColor(COL_DIM, COL_PANEL);
+    drawText(sprSmall, s.unit, 10 + valueW + 4, valueY + CARD_UNIT_DY, TEXT_BODY);
+  }
+  uint16_t detailColor = s.ok ? COL_ACCENT : COL_RED;
+  if (bar) {
+    if (detail.length()) drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_BAR_Y, w - 20, detailColor, TEXT_CAPTION);
+    drawUsageBar(sprSmall, 10, CARD_BAR_Y, w - 20, CARD_BAR_H, s.percent, s.ok ? COL_ACCENT : COL_DIM);
+  } else if (detail.length()) {
+    drawCardDetail(sprSmall, detail, 10, CARD_DETAIL_Y, w - 20, detailColor);
   }
   pushSpriteAndDelete(sprSmall, x, y);
 }

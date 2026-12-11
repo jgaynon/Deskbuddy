@@ -78,9 +78,13 @@ void drawHeader() {
 }
 
 // ---------------------------------------------------------------- services
+enum ServiceId {
+  SERVICE_WEATHER, SERVICE_KP, SERVICE_PRINTER, SERVICE_SERVER, SERVICE_BLOCKER, SERVICE_DISKS, SERVICE_DOWNLOADS,
+  SERVICE_AGILE
+};
 struct Service {
+  ServiceId id;
   const char* name;
-  bool configured;
   BootState state;
 };
 
@@ -88,34 +92,39 @@ constexpr int MAX_SERVICES = 8;
 Service services[MAX_SERVICES];
 int serviceCount = 0;
 
+BootState stateFrom(bool hasData, const char* problem) {
+  return hasData ? BOOT_OK : problem[0] ? BOOT_FAIL : BOOT_WAIT;
+}
+
 // Where a service stands: OK once it has data, FAIL once it reported a problem.
 BootState serviceState(int i) {
-  const char* name = services[i].name;
-  if (!strcmp(name, "Weather")) return isnan(tempC) ? BOOT_WAIT : BOOT_OK;
-  if (!strcmp(name, "Kp index")) return isnan(kpIndex) ? BOOT_WAIT : BOOT_OK;
-  if (!strcmp(name, "Printer")) {
-    PrinterStatus p = printerSnapshot();
-    return p.connected && p.hasData ? BOOT_OK : p.problem[0] ? BOOT_FAIL : BOOT_WAIT;
-  }
-  if (!strcmp(name, "Proxmox")) {
-    PveStatus p = pveSnapshot();
-    return p.hasData ? BOOT_OK : p.problem[0] ? BOOT_FAIL : BOOT_WAIT;
-  }
-  if (!strcmp(name, "Pi-hole")) {
-    PiholeStatus p = piholeSnapshot();
-    return p.hasData ? BOOT_OK : p.problem[0] ? BOOT_FAIL : BOOT_WAIT;
-  }
-  if (!strcmp(name, "Scrutiny")) {
-    DiskStatus d = diskSnapshot();
-    return d.hasData ? BOOT_OK : d.problem[0] ? BOOT_FAIL : BOOT_WAIT;
-  }
-  if (!strcmp(name, "SABnzbd")) {
-    DownloadsStatus d = downloadsSnapshot();
-    return d.hasData ? BOOT_OK : d.problem[0] ? BOOT_FAIL : BOOT_WAIT;
-  }
-  if (!strcmp(name, "Octopus")) {
-    AgileSummary a = agileSummary();
-    return a.ok && a.count > 0 ? BOOT_OK : a.problem[0] ? BOOT_FAIL : BOOT_WAIT;
+  switch (services[i].id) {
+    case SERVICE_WEATHER: return stateFrom(!isnan(tempC), "");
+    case SERVICE_KP:      return stateFrom(!isnan(kpIndex), "");
+    case SERVICE_PRINTER: {
+      PrinterStatus p = printerSnapshot();
+      return stateFrom(p.connected && p.hasData, p.problem);
+    }
+    case SERVICE_SERVER: {
+      PveStatus p = pveSnapshot();
+      return stateFrom(p.hasData, p.problem);
+    }
+    case SERVICE_BLOCKER: {
+      PiholeStatus p = piholeSnapshot();
+      return stateFrom(p.hasData, p.problem);
+    }
+    case SERVICE_DISKS: {
+      DiskStatus d = diskSnapshot();
+      return stateFrom(d.hasData, d.problem);
+    }
+    case SERVICE_DOWNLOADS: {
+      DownloadsStatus d = downloadsSnapshot();
+      return stateFrom(d.hasData, d.problem);
+    }
+    case SERVICE_AGILE: {
+      AgileSummary a = agileSummary();
+      return stateFrom(a.ok && a.count > 0, a.problem);
+    }
   }
   return BOOT_WAIT;
 }
@@ -137,9 +146,9 @@ void drawService(int i) {
   drawText(*gfx, services[i].name, x + 13, y, TEXT_BODY);
 }
 
-void addService(const char* name, bool configured) {
+void addService(ServiceId id, const char* name, bool configured) {
   if (!configured || serviceCount >= MAX_SERVICES) return;
-  services[serviceCount++] = {name, true, BOOT_WAIT};
+  services[serviceCount++] = {id, name, BOOT_WAIT};
 }
 
 }  // namespace
@@ -157,7 +166,7 @@ void bootScreenPreview() {
   const char* serviceNames[6] = {"Weather", "Kp index", "Printer", "Proxmox", "Pi-hole", "Octopus"};
   const BootState states[6] = {BOOT_OK, BOOT_OK, BOOT_FAIL, BOOT_OK, BOOT_WAIT, BOOT_WAIT};
   serviceCount = 0;
-  for (int i = 0; i < 6; i++) services[serviceCount++] = {serviceNames[i], true, states[i]};
+  for (int i = 0; i < 6; i++) services[serviceCount++] = {SERVICE_WEATHER, serviceNames[i], states[i]};
   gfx->setTextColor(COL_DIM, COL_BG);
   drawText(*gfx, "// services", 12, servicesTop(), TEXT_CAPTION);
   for (int i = 0; i < serviceCount; i++) drawService(i);
@@ -195,14 +204,15 @@ void bootScreenRedraw() {
 void bootWaitForServices(unsigned long maxWaitMs) {
   IntegrationConfig cfg = integrationsSnapshot();
   serviceCount = 0;
-  addService("Weather", true);
-  addService("Kp index", true);
-  addService("Printer", cfg.bblHost[0]);
-  addService("Proxmox", cfg.pveHost[0]);
-  addService("Pi-hole", cfg.piholeHost[0]);
-  addService("Scrutiny", cfg.scrutinyHost[0]);
-  addService("SABnzbd", cfg.sabHost[0] && cfg.sabKey[0]);
-  addService("Octopus", cfg.agileRegion[0]);
+  addService(SERVICE_WEATHER, "Weather", true);
+  addService(SERVICE_KP, "Kp index", true);
+  addService(SERVICE_PRINTER, "Printer", cfg.printerHost[0]);
+  addService(SERVICE_SERVER, serverServiceName(cfg.serverKind), cfg.serverHost[0]);
+  addService(SERVICE_BLOCKER, blockerServiceName(cfg.blockerKind), cfg.blockerHost[0]);
+  addService(SERVICE_DISKS, "Scrutiny", cfg.scrutinyHost[0]);
+  addService(SERVICE_DOWNLOADS, downloadsServiceName(cfg.downloadsKind),
+             cfg.downloadsHost[0] && (cfg.downloadsKind != DOWNLOADS_SABNZBD || cfg.downloadsSecret[0]));
+  addService(SERVICE_AGILE, "Octopus", cfg.agileRegion[0]);
 
   int top = servicesTop();
   gfx->setTextDatum(TL_DATUM);

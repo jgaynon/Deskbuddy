@@ -1,4 +1,5 @@
-// Scrutiny disk health and SABnzbd downloads.
+// Scrutiny disk health, and downloads from SABnzbd (here) or from qBittorrent or
+// Transmission (torrents.cpp).
 //   Scrutiny: GET /api/summary (no login)
 //   SABnzbd:  GET /api?mode=queue&output=json&apikey=KEY
 //             GET /api?mode=history&failed_only=1 (every 2 minutes, for the failed pop-up)
@@ -28,37 +29,11 @@ unsigned long lastSampleMs = 0;
 
 // Failed downloads: the newest failure seen, so only later ones pop up.
 unsigned long lastFailedCheckMs = 0;
+unsigned long lastSpaceCheckMs = 0;  // Transmission
 long newestFailedAt = -1;   // unix time; -1 = not checked yet
 bool downloadAlertPending = false;  // guarded by dataMutex
 char downloadAlertTitle[24];
 char downloadAlertDetail[48];
-
-// "http://host:port/path" or "host:port" -> "http://host:port"
-void baseUrl(const char* in, char* out, size_t size) {
-  const char* scheme = "http://";
-  if (strncmp(in, "https://", 8) == 0) {
-    scheme = "https://";
-    in += 8;
-  } else if (strncmp(in, "http://", 7) == 0) {
-    in += 7;
-  }
-  snprintf(out, size, "%s%.*s", scheme, (int)strcspn(in, "/"), in);
-}
-
-String urlEncode(const char* s) {
-  String out;
-  for (; *s; s++) {
-    char c = *s;
-    if (isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.' || c == '~') {
-      out += c;
-    } else {
-      char hex[4];
-      snprintf(hex, sizeof(hex), "%%%02X", (unsigned char)c);
-      out += hex;
-    }
-  }
-  return out;
-}
 
 const char* problemForCode(int code) {
   if (code == 401 || code == 403) return "Login refused";
@@ -73,7 +48,7 @@ const char* problemForCode(int code) {
 // =========================================================
 void fetchScrutiny(const char* host) {
   char base[80], url[112];
-  baseUrl(host, base, sizeof(base));
+  httpBaseUrl(host, base, sizeof(base));
   snprintf(url, sizeof(url), "%s/api/summary", base);
 
   // The summary is large (it includes temperature history); keep only these.
@@ -164,8 +139,8 @@ long parseTimeLeft(const char* text) {
 
 void fetchSab(const IntegrationConfig& cfg, DownloadsStatus& out) {
   char base[80], url[200];
-  baseUrl(cfg.sabHost, base, sizeof(base));
-  snprintf(url, sizeof(url), "%s/api?mode=queue&output=json&limit=1&apikey=%s", base, urlEncode(cfg.sabKey).c_str());
+  httpBaseUrl(cfg.downloadsHost, base, sizeof(base));
+  snprintf(url, sizeof(url), "%s/api?mode=queue&output=json&limit=1&apikey=%s", base, urlEncode(cfg.downloadsSecret).c_str());
   JsonDocument filter;
   filter["queue"]["kbpersec"] = true;
   filter["queue"]["noofslots_total"] = true;
@@ -202,6 +177,22 @@ void fetchSab(const IntegrationConfig& cfg, DownloadsStatus& out) {
   out.problem[0] = 0;
 }
 
+void fetchTorrents(const IntegrationConfig& cfg, DownloadsStatus& out) {
+  out.configured = true;
+  int code = torrentsPoll(cfg, out);
+  if (code != HTTP_CODE_OK) {
+    out.ok = false;
+    strlcpy(out.problem, problemForCode(code), sizeof(out.problem));
+    return;
+  }
+  if (!lastSpaceCheckMs || millis() - lastSpaceCheckMs >= DOWNLOADS_SPACE_CHECK_SEC * 1000UL) {
+    lastSpaceCheckMs = millis();
+    out.diskFreeGb = torrentsFreeGb(cfg);
+  }
+  out.ok = out.hasData = true;
+  out.problem[0] = 0;
+}
+
 // Adds one point to the speed history (DOWNLOADS_NO_DATA for a gap).
 void appendSpeed(uint16_t value) {
   lockData();
@@ -230,13 +221,33 @@ void sampleSpeed(const DownloadsStatus& s) {
   speedPolls = 0;
 }
 
+void raiseFailedAlert(int count, const char* name) {
+  lockData();
+  if (count == 1) {
+    strlcpy(downloadAlertTitle, "Download failed", sizeof(downloadAlertTitle));
+    strlcpy(downloadAlertDetail, name, sizeof(downloadAlertDetail));
+  } else {
+    snprintf(downloadAlertTitle, sizeof(downloadAlertTitle), "%d downloads failed", count);
+    snprintf(downloadAlertDetail, sizeof(downloadAlertDetail), "Latest: %s", name);
+  }
+  downloadAlertPending = true;
+  unlockData();
+}
+
 // Looks for downloads that failed since the last check. The first check only
 // notes the newest failure, so old ones don't pop up after a restart.
 void checkFailed(const IntegrationConfig& cfg) {
+  if (cfg.downloadsKind != DOWNLOADS_SABNZBD) {
+    char torrent[40] = "";
+    int count = torrentsNewFailures(cfg, torrent, sizeof(torrent));
+    if (count > 0) raiseFailedAlert(count, torrent);
+    newestFailedAt = 0;  // checked; torrents have no time of failure
+    return;
+  }
   char base[80], url[220];
-  baseUrl(cfg.sabHost, base, sizeof(base));
+  httpBaseUrl(cfg.downloadsHost, base, sizeof(base));
   snprintf(url, sizeof(url), "%s/api?mode=history&failed_only=1&limit=5&output=json&apikey=%s", base,
-           urlEncode(cfg.sabKey).c_str());
+           urlEncode(cfg.downloadsSecret).c_str());
   JsonDocument filter;
   filter["history"]["slots"][0]["name"] = true;
   filter["history"]["slots"][0]["completed"] = true;
@@ -255,18 +266,7 @@ void checkFailed(const IntegrationConfig& cfg) {
       fresh++;
     }
   }
-  if (fresh > 0) {
-    lockData();
-    if (fresh == 1) {
-      strlcpy(downloadAlertTitle, "Download failed", sizeof(downloadAlertTitle));
-      strlcpy(downloadAlertDetail, name, sizeof(downloadAlertDetail));
-    } else {
-      snprintf(downloadAlertTitle, sizeof(downloadAlertTitle), "%d downloads failed", fresh);
-      snprintf(downloadAlertDetail, sizeof(downloadAlertDetail), "Latest: %s", name);
-    }
-    downloadAlertPending = true;
-    unlockData();
-  }
+  if (fresh > 0) raiseFailedAlert(fresh, name);
   newestFailedAt = max(newestFailedAt, newest);
 }
 
@@ -341,7 +341,15 @@ void ensureScrutiny() {
 
 void ensureDownloads() {
   const IntegrationConfig& cfg = fetchConfig();
-  bool configured = cfg.sabHost[0] && cfg.sabKey[0];
+  bool configured = cfg.downloadsHost[0] && (cfg.downloadsKind != DOWNLOADS_SABNZBD || cfg.downloadsSecret[0]);
+  static uint8_t activeKind = DOWNLOADS_SABNZBD;
+  if (cfg.downloadsKind != activeKind) {
+    activeKind = cfg.downloadsKind;
+    lockData();
+    downloads = DownloadsStatus{};
+    speedHistoryCount = 0;
+    unlockData();
+  }
   bool force = refreshRequested;
   refreshRequested = false;  // ensureScrutiny runs first and has seen it
   if (!configured) {
@@ -352,12 +360,17 @@ void ensureDownloads() {
     newestFailedAt = -1;
     return;
   }
-  if (force) newestFailedAt = -1;  // the settings may point at another SABnzbd
+  if (force) {  // the settings may point at another server
+    newestFailedAt = -1;
+    lastSpaceCheckMs = 0;
+    torrentsForget();
+  }
   if (!force && lastDownloadsMs && millis() - lastDownloadsMs < DOWNLOADS_INTERVAL_SEC * 1000UL) return;
   lastDownloadsMs = millis();
 
   DownloadsStatus next = downloadsSnapshot();
-  fetchSab(cfg, next);
+  if (cfg.downloadsKind == DOWNLOADS_SABNZBD) fetchSab(cfg, next);
+  else fetchTorrents(cfg, next);
   lockData();
   downloads = next;
   unlockData();

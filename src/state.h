@@ -34,7 +34,8 @@ extern uint16_t COL_ACCENT;
 // User settings
 extern String textColorKey;
 extern String unitKey;          // metric = C/mm, imperial = F/in
-extern String regionFormatKey;  // date format: europe = dd.mm.yyyy, us = mm/dd/yyyy
+extern String windUnitKey;      // ms, kmh, mph or kn
+extern String regionFormatKey;  // date format: europe = dd.mm.yyyy, slash = dd/mm/yyyy, us = mm/dd/yyyy, iso = yyyy-mm-dd
 extern String clockFormatKey;   // "24" or "12" (AM/PM)
 extern String timezoneKey;
 extern String notesText;

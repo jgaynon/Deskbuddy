@@ -23,6 +23,7 @@ void fetcherTask(void*) {
         agileRefreshNow();
         piholeRefreshNow();
         homelabRefreshNow();
+        customRefreshNow();
       }
       // The printer streams its updates, so it is serviced every time round;
       // everything else only needs checking twice a second.
@@ -35,6 +36,7 @@ void fetcherTask(void*) {
         ensurePihole();
         ensureScrutiny();
         ensureDownloads();
+        ensureCustomWidgets();
       }
       printerService();
     } else {

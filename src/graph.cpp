@@ -1,7 +1,7 @@
 // History graphs: tapping a widget that has one switches it between its normal
 // look and a small graph. Weather graphs show the last 24 hours and the next 12
-// (the forecast part dimmed), Kp the last 48 hours, and Proxmox, the PC and
-// download speed the last hour (collected by Ghostlight, so they fill in after a
+// (the forecast part dimmed), Kp the last 48 hours, and the server, the PC,
+// download speed and custom widgets the last hour (collected by Ghostlight, so they fill in after a
 // restart).
 #include "app.h"
 
@@ -19,6 +19,10 @@ bool widgetHasGraph(HomeWidgetType type) {
     case HOME_WIDGET_PC:
     case HOME_WIDGET_PIHOLE:
     case HOME_WIDGET_DOWNLOADS:
+    case HOME_WIDGET_CUSTOM_1:
+    case HOME_WIDGET_CUSTOM_2:
+    case HOME_WIDGET_CUSTOM_3:
+    case HOME_WIDGET_CUSTOM_4:
       return true;
     default:
       return false;
@@ -120,18 +124,23 @@ uint16_t kpColor(float kp) {
 }
 
 String scaleText(float v) {
+  if (fabsf(v) >= 1000000.0f) return String(v / 1000000.0f, fabsf(v) < 10000000.0f ? 1 : 0) + "M";
+  if (fabsf(v) >= 1000.0f) return String(v / 1000.0f, fabsf(v) < 10000.0f ? 1 : 0) + "k";
   if (fabsf(v) < 10.0f && fabsf(v - roundf(v)) > 0.05f) return String(v, 1);
   return String((int)lroundf(v));
 }
 
 // The card, with a label top left and the current value top right.
-void beginCard(int w, int h, const String& label, const String& value, uint16_t valueColor) {
+void beginCard(int w, int h, const String& label, const String& value, uint16_t valueColor, bool shorten = false) {
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
   int valueW = measureText(sprSmall, value, TEXT_BODY);
-  // The label is left out rather than cut short (the value's unit says what it is).
-  if (measureText(sprSmall, label, TEXT_CAPTION) <= w - 20 - valueW - 6) drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
+  // A label that doesn't fit is left out (the value's unit says what it is), but a
+  // name someone chose is cut short, if there is room for a useful part of it.
+  int room = w - 20 - valueW - 6;
+  if (measureText(sprSmall, label, TEXT_CAPTION) <= room) drawText(sprSmall, label, 10, CARD_TITLE_Y, TEXT_CAPTION);
+  else if (shorten && room >= 24) drawText(sprSmall, fitText(sprSmall, label, TEXT_CAPTION, room), 10, CARD_TITLE_Y, TEXT_CAPTION);
   sprSmall.setTextDatum(TR_DATUM);
   sprSmall.setTextColor(valueColor, COL_PANEL);
   drawText(sprSmall, value, w - 10, 3, TEXT_BODY);
@@ -189,7 +198,7 @@ void drawWeatherGraph(HomeWidgetType type, int x, int y, int w, int h, uint32_t&
     float v = NAN;
     switch (type) {
       case HOME_WIDGET_OUTDOOR: v = imperial ? hist.temp[i] * 9.0f / 5.0f + 32.0f : hist.temp[i]; break;
-      case HOME_WIDGET_WIND:    v = imperial ? hist.wind[i] * 2.236936f : hist.wind[i]; break;
+      case HOME_WIDGET_WIND:    v = windInUnit(hist.wind[i]); break;
       case HOME_WIDGET_RAIN:    v = imperial ? hist.rain[i] / 25.4f : hist.rain[i]; break;
       default:                  v = hist.uv[i]; break;
     }
@@ -316,15 +325,19 @@ void drawTwoSeriesGraph(int x, int y, int w, int h, uint32_t& cache, bool force,
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
-// Pi-hole: the share of queries blocked, hour by hour, over the last 24 hours.
+// Ad blocker: the share of queries blocked, hour by hour, over the last 24 hours.
 void drawPiholeGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
   PiholeStatus s = piholeSnapshot();
+  const char* name = blockerServiceName(integrations.blockerKind);
   String value = s.hasData ? (s.blocking ? String(s.percent, 1) + "%" : String("Off")) : String("--");
+  if (s.blocking && measureText(tft, value, TEXT_BODY) + measureText(tft, name, TEXT_CAPTION) > w - 26) {
+    value = String(s.percent, 0) + "%";
+  }
   uint32_t hash = hashBytes(s.historyTotal, sizeof(uint16_t) * s.historyCount, textHash(value));
   hash = hashBytes(s.historyBlocked, sizeof(uint16_t) * s.historyCount, hash);
   if (unchangedGraph(hash, cache, force)) return;
   if (s.historyCount < 2) {
-    drawEmptyGraph(x, y, w, h, "Pi-hole", !s.configured ? "Not set up" : "Loading...");
+    drawEmptyGraph(x, y, w, h, name, !s.configured ? "Not set up" : "Loading...");
     return;
   }
   float percent[PIHOLE_HISTORY];
@@ -334,7 +347,7 @@ void drawPiholeGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
     if (!isnan(percent[i])) hi = max(hi, percent[i]);
   }
   hi = ceilf(hi / 5.0f) * 5.0f;
-  beginCard(w, h, "Pi-hole", value, s.blocking ? COL_TEXT : COL_RED);
+  beginCard(w, h, name, value, s.blocking ? COL_TEXT : COL_RED);
   int px = 10, py = PLOT_TOP, pw = w - 20 - SCALE_W, ph = h - PLOT_TOP - PLOT_BOTTOM_MARGIN;
   plotBars(sprSmall, px, py, pw, ph, percent, s.historyCount, 0, hi, accentColor);
   sprSmall.setTextDatum(TR_DATUM);
@@ -345,7 +358,51 @@ void drawPiholeGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
   pushSpriteAndDelete(sprSmall, x, y);
 }
 
-// SABnzbd download speed over the last hour, in MB/s. The scale goes up in
+// Room for the longest history. Drawing only happens on the UI task, so the
+// graphs can share it.
+float plotScratch[max(DOWNLOADS_HISTORY, CUSTOM_HISTORY)];
+
+// A custom widget's number over the last hour, on a scale that fits it.
+void drawCustomGraph(int index, int x, int y, int w, int h, uint32_t& cache, bool force) {
+  CustomStatus s = customSnapshot(index);
+  int count = customHistorySnapshot(index, plotScratch);
+  String value = s.hasData ? String(s.text) + s.unit : String("--");
+  if (measureText(tft, value, TEXT_BODY) > w - 20) value = s.text;
+  uint32_t hash = textHash(value + s.name + s.ok);
+  if (unchangedGraph(hashBytes(plotScratch, sizeof(float) * count, hash), cache, force)) return;
+
+  float lo = INFINITY, hi = -INFINITY;
+  int points = 0;
+  for (int i = 0; i < count; i++) {
+    if (isnan(plotScratch[i])) continue;
+    lo = min(lo, plotScratch[i]);
+    hi = max(hi, plotScratch[i]);
+    points++;
+  }
+  if (points < 2) {
+    drawEmptyGraph(x, y, w, h, s.name, !s.configured ? "Not set up" : s.hasData && !s.numeric ? "Not a number" : "Collecting...");
+    return;
+  }
+  // A little room above and below, and a flat line in the middle.
+  float room = max((hi - lo) * 0.08f, max(fabsf(hi) * 0.005f, 0.05f));
+  bool positive = lo >= 0;
+  lo -= room;
+  hi += room;
+  if (positive) lo = max(lo, 0.0f);
+
+  // Newest on the right, so a new history grows in from the right.
+  int lead = CUSTOM_HISTORY - count;
+  memmove(plotScratch + lead, plotScratch, sizeof(float) * count);
+  for (int i = 0; i < lead; i++) plotScratch[i] = NAN;
+
+  beginCard(w, h, s.name, value, s.ok ? COL_TEXT : COL_DIM, true);
+  int px = 10, py = PLOT_TOP, pw = w - 20 - SCALE_W - 4, ph = h - PLOT_TOP - PLOT_BOTTOM_MARGIN;
+  plotLine(sprSmall, px, py, pw, ph, plotScratch, CUSTOM_HISTORY, lo, hi, s.ok ? COL_ACCENT : COL_DIM);
+  drawScale(w, py, ph, lo, hi);
+  pushSpriteAndDelete(sprSmall, x, y);
+}
+
+// Download speed over the last hour, in MB/s. The scale goes up in
 // round steps (10, 20, 50, 100...) so it doesn't jump with every point.
 void drawDownloadsGraph(int x, int y, int w, int h, uint32_t& cache, bool force) {
   static uint16_t raw[DOWNLOADS_HISTORY];  // drawing only happens on the UI task
@@ -370,7 +427,7 @@ void drawDownloadsGraph(int x, int y, int w, int h, uint32_t& cache, bool force)
   }
 
   // Fixed time axis, newest on the right, so a new history grows in from the right.
-  static float values[DOWNLOADS_HISTORY];
+  float* values = plotScratch;
   int lead = DOWNLOADS_HISTORY - count;
   float top = 0;
   for (int i = 0; i < DOWNLOADS_HISTORY; i++) {
@@ -413,7 +470,7 @@ void drawGraphWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& 
       PveStatus s = pveSnapshot();
       const char* empty = !s.configured ? "Not set up" : "Collecting...";
       drawTwoSeriesGraph(x, y, w, h, cache, force, "CPU", "RAM", hist.cpu, hist.mem, hist.count, PVE_HISTORY, !s.ok,
-                         "Proxmox 1h", empty);
+                         (String(serverServiceName(integrations.serverKind)) + " 1h").c_str(), empty);
       break;
     }
     case HOME_WIDGET_PC:
@@ -425,6 +482,12 @@ void drawGraphWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& 
       break;
     case HOME_WIDGET_DOWNLOADS:
       drawDownloadsGraph(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_CUSTOM_1:
+    case HOME_WIDGET_CUSTOM_2:
+    case HOME_WIDGET_CUSTOM_3:
+    case HOME_WIDGET_CUSTOM_4:
+      drawCustomGraph(type - HOME_WIDGET_CUSTOM_1, x, y, w, h, cache, force);
       break;
     default:
       break;

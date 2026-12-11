@@ -1,5 +1,5 @@
 // PC stats pushed from the PC script (tools/ghostlight_usage.py) to POST /api/pc:
-//   {"name":"THOR","cpu":14.1,"cpu_temp":70.1,"gpu":13,"gpu_temp":61,"ram":36.9}
+//   {"name":"MY-PC","cpu":14.1,"cpu_temp":70.1,"gpu":13,"gpu_temp":61,"ram":36.9}
 // Every field is optional. Ghostlight keeps an hour of CPU and GPU load for the
 // graph; time the PC was off shows as a gap.
 #include "app.h"

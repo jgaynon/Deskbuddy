@@ -17,8 +17,10 @@ void appendWidgetOptions(Print& page, HomeWidgetType selected, bool allowWide) {
   for (size_t i = 0; i < WIDGET_CATALOG_COUNT; i++) {
     const WidgetInfo& info = WIDGET_CATALOG[i];
     if (info.wide && !allowWide) continue;
+    int custom = info.type - HOME_WIDGET_CUSTOM_1;
+    String label = custom >= 0 && custom < CUSTOM_COUNT ? htmlEscape(customWidgetLabel(custom)) : String(info.label);
     page.printf("<option value='%s'%s%s>%s</option>", info.key, info.wide ? " data-wide='1'" : "",
-                info.type == selected ? " selected" : "", info.label);
+                info.type == selected ? " selected" : "", label.c_str());
   }
 }
 
@@ -259,7 +261,9 @@ void drawUsageWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
   makeSpriteCard(sprSmall, w, h);
   sprSmall.setTextDatum(TL_DATUM);
   sprSmall.setTextColor(COL_DIM, COL_PANEL);
-  drawText(sprSmall, stale ? "AI usage (old)" : "AI usage", 10, CARD_TITLE_Y, TEXT_CAPTION);
+  bool single = hasData && usageRowCount == 1;  // one service gets the whole card, with its name as the title
+  String title = String(single ? usageRows[0].label : "AI usage") + (stale ? " (old)" : "");
+  drawText(sprSmall, fitText(sprSmall, title, TEXT_CAPTION, w - 20), 10, CARD_TITLE_Y, TEXT_CAPTION);
 
   if (!hasData) {
     sprSmall.setTextColor(COL_TEXT, COL_PANEL);
@@ -272,6 +276,17 @@ void drawUsageWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
 
   const int barX = 10;
   const int barW = w - 20;
+
+  if (single) {
+    const UsageRow& row = usageRows[0];
+    uint16_t color = stale ? COL_DIM : row.percent >= 0 ? usageBarColor(row.percent) : COL_TEXT;
+    drawBigValue(sprSmall, row.text, 10, CARD_VALUE_Y, barW, color);
+    drawUsageBar(sprSmall, barX, 51, barW, 5, row.percent, color);
+    drawUsageBar(sprSmall, barX, 59, barW, 3, row.percent2, COL_DIM);
+    pushSpriteAndDelete(sprSmall, x, y);
+    return;
+  }
+
   const int gap = 4;  // between the name and the value
   // Both names are small when either is too wide to fit next to "100%", whatever
   // the values are now, so they don't change size as the values do.
@@ -412,6 +427,12 @@ void drawWidget(HomeWidgetType type, int x, int y, int w, int h, uint32_t& cache
       break;
     case HOME_WIDGET_DOWNLOADS:
       drawDownloadsWidget(x, y, w, h, cache, force);
+      break;
+    case HOME_WIDGET_CUSTOM_1:
+    case HOME_WIDGET_CUSTOM_2:
+    case HOME_WIDGET_CUSTOM_3:
+    case HOME_WIDGET_CUSTOM_4:
+      drawCustomWidget(type - HOME_WIDGET_CUSTOM_1, x, y, w, h, cache, force);
       break;
   }
 }

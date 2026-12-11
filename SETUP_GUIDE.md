@@ -100,7 +100,11 @@ The code itself is in [src/](src/), one file per part of the app:
 | `settings.cpp` | Themes, time zones, the widget list, loading saved settings |
 | `fetcher.cpp` | Background task that does all the downloading, so the screen never freezes |
 | `weather.cpp` | Weather, sunrise and sunset (Open-Meteo) and the Kp index (NOAA) |
-| `printer.cpp`, `proxmox.cpp` | Bambu Lab printer and Proxmox VE status (section 12) |
+| `printer.cpp`, `printer_http.cpp` | 3D printers: Bambu Lab, and Klipper and OctoPrint (section 12) |
+| `proxmox.cpp`, `glances.cpp` | Servers: Proxmox VE and Glances |
+| `pihole.cpp` | Ad blockers: Pi-hole and AdGuard Home |
+| `homelab.cpp`, `torrents.cpp` | Disk health, and downloads from SABnzbd, qBittorrent and Transmission |
+| `custom.cpp` | The custom widgets |
 | `widgets.cpp`, `widgets_lab.cpp`, `moon.cpp` | The widgets and the screen layout |
 | `pages.cpp`, `display.cpp` | The four pages, pop-ups, touch handling and drawing helpers |
 | `web_settings.cpp` | The settings web page |
@@ -210,7 +214,7 @@ From the browser interface, you can adjust things like:
 
 - Accent colors and theme
 - Text colors
-- Date format, and 12-hour or 24-hour clock
+- Units for temperature and wind, date format, and 12-hour or 24-hour clock
 - Time zone
 - Timer presets
 - Weather location
@@ -218,7 +222,7 @@ From the browser interface, you can adjust things like:
 - Nickname
 - Alert behavior
 - The widget screens (below)
-- The printer and Proxmox connections (section 12)
+- The connections to your printer and servers, and the custom widgets (section 12)
 
 When a device password is set (section 10), saving the settings asks for it: username **admin** and the device password.
 
@@ -228,25 +232,27 @@ Ghostlight has up to four widget screens. Each has three rows, and each row hold
 
 On Ghostlight, tap **Home** in the nav bar, or tap the title bar, to go to the next screen. The dots above the nav bar show which screen you're on. Screens with no widgets are skipped. When the screen you're on has no clock widget, a small clock shows in the title bar instead. Under **General**, **Switch screens automatically** cycles through them, pausing for 30 seconds after you touch the screen.
 
-The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), Proxmox node, guests and storage (small or full width), Pi-hole, disk health and downloads (section 12), and PC stats (section 11).
+The widgets: clock, week number, timer (tap it to start one), rain, outdoor temperature, Kp index, UV index, wind, next sunrise or sunset, AI usage (section 11), moon phase, 3D printer (small or full width), server load, VMs/containers and storage (small or full width), ad blocker, disk health, downloads and four custom widgets (section 12), and PC stats (section 11).
 
 ### History graphs
 
-Tap a weather, Kp, Proxmox node, PC stats, Pi-hole or downloads widget to switch it to a graph; tap again to switch back. Ghostlight remembers which widgets show graphs.
+Tap a weather, Kp, server load, PC stats, ad blocker, downloads or custom widget to switch it to a graph; tap again to switch back. Ghostlight remembers which widgets show graphs.
 
 - **Outdoor, wind, rain and UV:** the last 24 hours and the next 12. The dotted line is now; the forecast part is dimmed
 - **Kp index:** the last 48 hours, in 3-hour steps. The dotted line is Kp 5, where a geomagnetic storm starts
-- **Proxmox node:** CPU and RAM over the last hour
+- **Server load:** CPU and RAM over the last hour
 - **PC stats:** CPU and GPU load over the last hour
-- **Pi-hole:** the share of queries blocked in each hour of the last 24 hours
-- **Downloads:** SABnzbd's download speed in MB/s over the last hour, averaged over each 30 seconds
+- **Ad blocker:** the share of queries blocked in each hour of the last 24 hours
+- **Downloads:** the download speed in MB/s over the last hour, averaged over each 30 seconds
+- **Custom widgets:** the number over the last hour, one point every 30 seconds
 
-Ghostlight collects the Proxmox, PC and download history itself, so after a restart those graphs fill in from the right. Time when the server or PC couldn't be reached shows as a gap.
+Ghostlight collects the server, PC, download and custom history itself, so after a restart those graphs fill in from the right. Time when the server or PC couldn't be reached shows as a gap.
 
 ### Endpoints for scripts
 
-- `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, the latest weather and Kp values, the printer, Proxmox, PC and Agile status, each screen's widgets (`*` marks one showing its graph), and `diagnostics`: the background task's and the screen loop's unused stack at their deepest, and the largest printer message so far
-- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide`, `pc`, `pihole`, `disks` and `downloads`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, `part=1` and `part=2` the two halves of its chart, and `part=3` the carbon strip (add `&demo=1` for sample prices)
+- `GET /api/info`: which firmware is running (`build` is the start of the firmware file's SHA-256), whether an update is still on probation, free memory, the latest weather and Kp values, the printer, server, ad blocker, download, PC, custom widget and Agile status, each screen's widgets (`*` marks one showing its graph), and `diagnostics`: the background task's and the screen loop's unused stack at their deepest, and the largest printer message so far
+- `GET /api/widget?type=moon`: draws one widget as a BMP image, as it would look right now. The keys are `clock`, `week`, `timer`, `rain`, `outdoor`, `kp`, `uv`, `wind`, `sun`, `ai`, `moon`, `printer`, `printerwide`, `pvenode`, `pveguests`, `pvestorage`, `pvestoragewide`, `pc`, `pihole` (the ad blocker), `disks`, `downloads` and `custom1` to `custom4`. Add `&graph=1` to see a widget's graph, and `&demo=1` to the printer widgets to see how they look during a print. `type=energy&part=0` draws the Energy page's top card, `part=1` and `part=2` the two halves of its chart, and `part=3` the carbon strip (add `&demo=1` for sample prices)
+- `POST /api/custom`: sends a number or a short text to a custom widget (section 12)
 - `GET /api/trace`: a plain text table for troubleshooting memory or connection problems. It lists the start-up steps, every web request with the memory that was free at the time, and every failed request, failed memory allocation and card that couldn't be drawn. Failures also go to the serial log. Only host names are recorded, never full addresses, as those can contain API keys
 - `GET /api/screen`: a screenshot of the whole screen as a BMP image. The display can't be read back, so Ghostlight draws the page again off-screen, which takes a second or two and makes the screen redraw once afterwards. Add `?screen=2` for a widget screen, `?page=notes` (or `home`, `status`, `energy`) for a page, or `?overlay=timer` / `?overlay=alert` to see the timer menu or a sample pop-up
 
@@ -305,6 +311,8 @@ Ghostlight can't look these numbers up by itself, so a small script on your PC s
 
 Nothing is sent to Ghostlight except the percentages.
 
+The script sends only the services it finds on your PC. With just one, the widget gives it the whole card. `--ai claude`, `--ai chatgpt` or `--ai claude,chatgpt` chooses for yourself, and `--ai none` sends no AI usage at all, if you only want the PC stats below.
+
 ### Setup
 
 1. In the Ghostlight web interface, pick **AI usage** for one of the Home slots under **Widget Customization**
@@ -323,7 +331,7 @@ Nothing is sent to Ghostlight except the percentages.
 
    If you set a device password, add `--password YOURPASSWORD`, or set the `GHOSTLIGHT_PASSWORD` environment variable instead so it doesn't end up in your shell history
 
-To start it automatically, create a Windows Task Scheduler task that runs at log on with `pythonw` and the same arguments.
+To start it automatically on Windows, create a Task Scheduler task that runs at log on with `pythonw` and the same arguments. On Linux, use a systemd user service, and on a Mac a launch agent.
 
 ### What the widget shows
 
@@ -337,66 +345,159 @@ To start it automatically, create a Windows Task Scheduler task that runs at log
 
 While it runs with `--watch`, the same script also sends your PC's CPU and GPU load and temperature and its RAM use, every 3 seconds (change it with `--pc-interval`, or turn it off with `--pc-interval 0`). Add **PC stats** to a screen to see them.
 
-- Temperatures come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor): run it, and turn on **Options > Remote Web Server** (port 8085)
-- Without it, the widget still shows CPU load and RAM (from Windows), and GPU load and temperature if you have an NVIDIA graphics card
+- It works on Windows, Linux and macOS, with the differences below
+- **Windows:** temperatures come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor): run it, and turn on **Options > Remote Web Server** (port 8085)
+  - Without it, the widget still shows CPU load and RAM (from Windows), and GPU load and temperature if you have an NVIDIA graphics card
+- **Linux:** load, RAM and temperatures come from the system itself, and the GPU's from `nvidia-smi` or the AMD driver
+- **macOS:** CPU load and RAM only
 - **Offline** means nothing has arrived for 90 seconds: the PC is off or asleep, or the script isn't running
 - You can send your own numbers too: `POST /api/pc` with `{"name":"PC","cpu":14,"cpu_temp":62,"gpu":10,"gpu_temp":50,"ram":37}`
 
 ### Now playing (Music page)
 
-While the script runs with `--watch`, it also sends what this PC is playing, Spotify first (any app that shows in the Windows volume flyout's media controls works, such as browsers and Media Player). A **Music** button appears in the nav bar while something is playing. The page shows the album art, title, artist and album, a progress bar (when the app reports the length), and previous / play-pause / next buttons, which Ghostlight hands back to the script within a few seconds.
+While the script runs with `--watch` on Windows, it also sends what this PC is playing, Spotify first (any app that shows in the Windows volume flyout's media controls works, such as browsers and Media Player). A **Music** button appears in the nav bar while something is playing. The page shows the album art, title, artist and album, a progress bar (when the app reports the length), and previous / play-pause / next buttons, which Ghostlight hands back to the script within a few seconds.
 
 - It reads the Windows media session through Windows PowerShell, so nothing needs installing, but it only sees playback on this PC: Spotify playing on your phone won't show
 - Spotify sometimes drops out of the Windows media controls while it keeps playing (after running for a long time or after a sleep). The script then reads the track from Spotify's window title and sends the buttons straight to Spotify's window, so it still works, but without album art, album or progress. Restarting Spotify brings them back
 - Song titles are shown in plain letters (accents are dropped; other scripts show as ?), as the display font has no others
 - Turn it off with `--no-media`. The device side is `POST /api/media` (JSON) and `POST /api/media/art` (80x80 RGB565)
 
-## 12. Printer and Homelab Widgets
+## 12. Printer, Home Server and Custom Widgets
 
-Ghostlight talks to these devices directly over your network, so it doesn't need your PC. Set them up in the web interface under **Integrations**, then add their widgets to a screen. The access code and token are stored on Ghostlight and never shown on the page again: to change one, type the new value; to keep it, leave the field empty.
+Ghostlight talks to these devices directly over your network, so it doesn't need your PC. Set them up in the web interface under **Integrations**, then add their widgets to a screen. Where there is a choice of service, pick yours first: the widgets are the same for all of them.
+
+| Widgets | Works with |
+|---|---|
+| 3D printer | Bambu Lab, Klipper, OctoPrint |
+| Server load, VMs/containers, storage | Proxmox VE, Glances |
+| Ad blocker | Pi-hole v6, AdGuard Home |
+| Disk health | Scrutiny |
+| Downloads | SABnzbd, qBittorrent, Transmission |
+| Custom 1 to 4 | Anything that answers with JSON or can send a web request |
+
+Passwords, keys and access codes are stored on Ghostlight and never shown on the page again: to change one, type the new value; to keep it, leave the field empty. Switching to another service forgets the old one's.
 
 ### Bambu Lab 3D printer (A1, P1, X1)
 
 1. On the printer's screen, find its **IP address**, **serial number** and **LAN access code** in the settings
-2. Enter them under **Integrations > Bambu Lab printer** and save
+2. Under **Integrations > 3D printer**, choose **Bambu Lab**, enter them and save
 3. Add **3D printer** or **3D printer (full width)** to a screen
 
 The widget shows the progress, time left, layer and temperatures while printing, and Idle, Done or Failed otherwise. When a print finishes or fails, Ghostlight shows a pop-up (and flashes the screen if **Flash screen when timer ends** is on).
 
 If the status says **Access code refused** or **Can't connect**, check the access code, then turn on **LAN Only mode** and **Developer mode** in the printer's network settings: newer printer firmware only lets other apps connect with those on. **Printer offline** means the printer is off or the IP address is wrong. Give the printer a fixed IP address in your router so it doesn't change.
 
+### Klipper (Mainsail, Fluidd)
+
+Under **Integrations > 3D printer**, choose **Klipper** and enter the address you use for Mainsail or Fluidd, for example `192.168.1.50`. If that doesn't work, use Moonraker's own address, with port 7125: `192.168.1.50:7125`. The API key is only needed if Moonraker asks for one, which **API key refused** tells you.
+
+The time left is the slicer's estimate minus the time spent printing. The layer only shows if your slicer sends it to Klipper (`SET_PRINT_STATS_INFO`).
+
+### OctoPrint
+
+1. In OctoPrint, go to **Settings > Application Keys**, enter `Ghostlight` and generate a key
+2. Under **Integrations > 3D printer**, choose **OctoPrint** and enter OctoPrint's address and the key
+
+**Printer offline** means OctoPrint is running but isn't connected to the printer. OctoPrint doesn't know about layers, so the widget doesn't show them.
+
 ### Proxmox VE
 
 1. In the Proxmox web interface, go to **Datacenter > Permissions > API Tokens** and add a token, for example `ghostlight` for `root@pam`. Copy the secret: Proxmox only shows it once
 2. Give the token read-only access: under **Datacenter > Permissions**, add an **API Token Permission** for path `/`, your token, role **PVEAuditor**
-3. Under **Integrations > Proxmox VE**, enter the address (for example `192.168.1.10:8006`), the token ID (for example `root@pam!ghostlight`) and the secret. Leave **Node** empty unless you have more than one
-4. Add the Proxmox widgets to a screen:
-   - **Proxmox node**: CPU and RAM use, and uptime
-   - **Proxmox VMs/containers**: how many are running, out of all of them (templates aren't counted)
-   - **Proxmox storage**: one storage's use. It shows the fullest storage on the node, or the one you pick under **Storage widget shows** (save the Proxmox details first so the list fills in)
-   - **Proxmox storage (full width)**: the three fullest storages, each with a bar
+3. Under **Integrations > Server**, choose **Proxmox VE** and enter the address (for example `192.168.1.10:8006`), the token ID (for example `root@pam!ghostlight`) and the secret. Leave **Node** empty unless you have more than one
+4. Add the server widgets to a screen:
+   - **Server load**: CPU and RAM use, and uptime
+   - **Server VMs/containers**: how many are running, out of all of them (templates aren't counted)
+   - **Server storage**: one storage's use. It shows the fullest storage on the node, or the one you pick under **Storage widget shows** (save the Proxmox details first so the list fills in)
+   - **Server storage (full width)**: the three fullest storages, each with a bar
 
 Ghostlight checks every 30 seconds. **Token refused** means the token ID or secret is wrong; **No permission** means step 2 is missing.
 
-Ghostlight also checks the node's ZFS pools every 5 minutes. If a pool stops being ONLINE (for example DEGRADED after a disk fails), it shows a pop-up and the Proxmox node widget shows **ZFS!** in red until the pool is healthy again. A pool that is already unhealthy when Ghostlight starts also gets a pop-up.
+Ghostlight also checks the node's ZFS pools every 5 minutes. If a pool stops being ONLINE (for example DEGRADED after a disk fails), it shows a pop-up and the server load widget shows **ZFS!** in red until the pool is healthy again. A pool that is already unhealthy when Ghostlight starts also gets a pop-up.
+
+### Glances (any other server)
+
+[Glances](https://nicolargo.github.io/glances/) runs on Linux, macOS and Windows, so it covers servers without Proxmox: a NAS, a Raspberry Pi or a plain Docker host.
+
+1. On the server, run `glances -w` (its web server needs `pip install "glances[web]"`), or use its Docker image with `GLANCES_OPT=-w`. Versions 3 and 4 both work
+2. Under **Integrations > Server**, choose **Glances** and enter the address with port 61208, for example `192.168.1.10:61208`. Fill in the user name and password only if you set a password in Glances
+3. Add the server widgets above. **Server VMs/containers** shows the Docker and Podman containers, and the storage widgets show the file systems
 
 ### Pi-hole
 
-1. Under **Integrations > Pi-hole**, enter your Pi-hole's address, for example `192.168.1.2`
+1. Under **Integrations > Ad blocker**, choose **Pi-hole v6** and enter your Pi-hole's address, for example `192.168.1.2`
 2. If your Pi-hole has a password, create an app password in Pi-hole under **Settings > Web interface / API** (switch the page to **Expert** to see it) and enter that. Leave the field empty if Pi-hole has no password
-3. Add **Pi-hole** to a screen
+3. Add **Ad blocker** to a screen
 
 The widget shows the share of queries blocked in the last 24 hours and how many, with a green dot while blocking is on. When blocking is switched off it shows **Off** in red. Ghostlight checks every 30 seconds. It needs Pi-hole v6; **Not Pi-hole v6** means an older version. **Password needed** means Pi-hole has a password and none is entered.
 
+### AdGuard Home
+
+Under **Integrations > Ad blocker**, choose **AdGuard Home** and enter its address (for example `192.168.1.2:3000`) and the user name and password of its web page. The widget covers the period set in AdGuard Home under **Settings > General settings > Statistics configuration**, 24 hours by default. With a longer period, each bar in the graph is a day.
+
 ### Disk health (Scrutiny)
 
-If you run [Scrutiny](https://github.com/AnalogJ/scrutiny), enter the address of its web interface (for example `192.168.1.20:8080`) under **Integrations > Scrutiny**, then add **Disk health** to a screen. It shows how many drives pass (**12 OK**) and the hottest drive's temperature (**Max 36C (sdi)**), or **1 failing** in red with the drive names. When a drive starts failing, Ghostlight shows a pop-up. Ghostlight checks every 10 minutes; Scrutiny itself only updates as often as its collector runs.
+If you run [Scrutiny](https://github.com/AnalogJ/scrutiny), enter the address of its web interface (for example `192.168.1.20:8080`) under **Integrations > Disk health**, then add **Disk health** to a screen. It shows how many drives pass (**12 OK**) and the hottest drive's temperature (**Max 36C (sdi)**), or **1 failing** in red with the drive names. When a drive starts failing, Ghostlight shows a pop-up. Ghostlight checks every 10 minutes; Scrutiny itself only updates as often as its collector runs.
 
-### Downloads (SABnzbd)
+### Downloads (SABnzbd, qBittorrent or Transmission)
 
-Under **Integrations > SABnzbd**, enter SABnzbd's address (for example `192.168.1.30:8080`) and its API key, from SABnzbd's **Config > General > Security**. Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Ghostlight checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
+Under **Integrations > Downloads**, choose the program and enter its address:
 
-Every 2 minutes Ghostlight also checks SABnzbd's history, and a pop-up shows when a download fails. Failures from before Ghostlight started don't pop up.
+- **SABnzbd:** for example `192.168.1.30:8080`, and the API key from SABnzbd's **Config > General > Security**
+- **qBittorrent:** the address, user name and password of its web interface. Leave the login empty if qBittorrent skips it for your network (**Bypass authentication for clients in whitelisted IP subnets**)
+- **Transmission:** for example `192.168.1.30:9091`, and the login if you set one. Transmission also has to allow Ghostlight's address (`rpc-whitelist`)
+
+Then add **Downloads** to a screen. It shows the download speed (or **Idle** or **Paused**), how many jobs are queued (top right), a progress bar for the job downloading now, the time left and the size left. When the folder for completed downloads has less than 20 GB free, the size left is replaced by the free space, in yellow (red below 5 GB). Ghostlight checks every 10 seconds. Tap the widget for a graph of the speed over the last hour.
+
+Every 2 minutes Ghostlight also checks for failed downloads, and shows a pop-up when there is a new one. Failures from before Ghostlight started don't pop up.
+
+For torrents, only the ones downloading or waiting to download count: paused and finished ones are left out, and the bar follows the fastest one. Torrents that stopped with an error count as failed. The free space isn't shown for qBittorrent.
+
+### Custom widgets
+
+Four widgets can show any number or short text, under **Custom widgets** on the web page. Give each a name and unit, and get its value in one of two ways. Then add **Custom 1** to **Custom 4** to a screen.
+
+**Ghostlight fetches it.** Enter an address that answers with JSON, and say where the value is: names and positions separated by dots. For example, in `{"data":[{"value":21.5}]}` the value is at `data.0.value`. Positions count from 0, and `-1` is the last one. Leave it empty if the reply is just a number.
+
+| Source | Address | Where the value is | Key |
+|---|---|---|---|
+| Home Assistant | `192.168.1.5:8123/api/states/sensor.solar_power` | `state` | A long-lived access token, from your Home Assistant profile under **Security** |
+| Prometheus | `192.168.1.5:9090/api/v1/query?query=up` | `data.result.0.value.1` | |
+| Uses a header | | | `X-Api-Key: yourkey` |
+
+- The key is sent as a bearer token, unless you write it as `Header-Name: key` or `Basic ...`. Put it in the key field rather than the address: anyone on your network can read the address on the web page
+- **Full bar at** adds a progress bar: the number that fills it
+- **Decimals** on **Automatic** shortens large numbers, for example 1.2M
+
+**You send it.** Leave the address empty, and send the value from a script or an automation:
+
+```
+curl -u admin:YOURPASSWORD -d widget=1 -d value=23.4 -d unit=kWh -d name=Solar http://ghostlight.local/api/custom
+```
+
+Leave out `-u admin:YOURPASSWORD` if Ghostlight has no device password. JSON works too, with the header `Content-Type: application/json`:
+
+```json
+{"widget": 1, "value": 23.4, "unit": "kWh", "name": "Solar", "detail": "today", "percent": 60, "ttl": 1800}
+```
+
+Only `widget` and `value` are needed. `detail` is a line of text under the value, `percent` draws a bar, and `ttl` is how many seconds the value stays current (1 hour if you leave it out). After that it's dimmed, with **No update**. Sent values are forgotten when Ghostlight restarts.
+
+In Home Assistant, this sends a value whenever an automation calls `rest_command.ghostlight`:
+
+```yaml
+rest_command:
+  ghostlight:
+    url: http://ghostlight.local/api/custom
+    method: post
+    username: admin
+    password: !secret ghostlight_password
+    content_type: application/json
+    payload: >-
+      {"widget": 1, "name": "Solar", "unit": "W", "value": "{{ states('sensor.solar_power') }}"}
+```
+
+**Offline**, **Login refused**, **Not found**, **Reply isn't JSON** and **No value there** say what went wrong with an address. After a failure Ghostlight waits longer before each new try, up to 10 minutes; saving the settings tries again at once.
 
 ## 13. Energy Page (Octopus Agile)
 
@@ -488,7 +589,7 @@ Under **Theme and color**, the **Neon** theme pairs best with the **Neon cyan**,
 
 ### Event log
 
-Tap **Status** in the nav bar again, or the **Uptime** card, for the event log: the last 40 things that happened, newest first, such as pop-ups (print finished, failing disk, failed download...), WiFi dropping and coming back, Proxmox going offline, prints starting, firmware updates, and every start with its reason (power on, restart, crash, watchdog, low power). Long entries wrap onto more lines. The dot shows what kind of event it is: the accent colour for good news (print finished, back online), yellow for a warning, red for a problem and grey for the rest. Tap the top or bottom half of the list for newer or older events.
+Tap **Status** in the nav bar again, or the **Uptime** card, for the event log: the last 40 things that happened, newest first, such as pop-ups (print finished, failing disk, failed download...), WiFi dropping and coming back, the server going offline, prints starting, firmware updates, and every start with its reason (power on, restart, crash, watchdog, low power). Long entries wrap onto more lines. The dot shows what kind of event it is: the accent colour for good news (print finished, back online), yellow for a warning, red for a problem and grey for the rest. Tap the top or bottom half of the list for newer or older events.
 
 The log survives restarts, firmware updates and power cuts: new events are copied to flash within about 10 seconds, so only the last few seconds before a power cut can be missing.
 

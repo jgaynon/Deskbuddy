@@ -24,6 +24,7 @@ uint16_t COL_ACCENT    = 0x5EFA;
 
 String textColorKey = "standard";
 String unitKey = "metric";
+String windUnitKey = "ms";
 String regionFormatKey = "europe";
 String clockFormatKey = "24";
 String timezoneKey = "europe_central";

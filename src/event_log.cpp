@@ -261,7 +261,7 @@ String whenText(uint32_t t) {
   if (now - tt < 6 * 86400L) {
     strftime(buf, sizeof(buf), "%a", &tmT);
   } else {
-    strftime(buf, sizeof(buf), useUsRegionFormat() ? "%m/%d" : "%d.%m", &tmT);
+    return formatDayMonth(tmT);
   }
   return String(buf);
 }

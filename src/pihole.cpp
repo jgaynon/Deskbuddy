@@ -1,4 +1,5 @@
-// Pi-hole v6 status from its REST API (Pi-hole v5's api.php is not supported).
+// Ad blocker status, from AdGuard Home (adguardPoll) or Pi-hole. Pi-hole v6 has a
+// REST API (v5's api.php is not supported):
 //   GET /api/stats/summary  queries, blocked, clients, block list size
 //   GET /api/dns/blocking   whether blocking is on
 //   GET /api/history        10-minute buckets for the last 24 hours
@@ -14,19 +15,6 @@ volatile bool refreshRequested = true;
 unsigned long lastPollMs = 0;
 unsigned long lastHistoryMs = 0;  // 0 = with the next poll
 char sid[64] = "";               // current session, "" = none
-
-// "http://pi.hole/admin/" -> "http://pi.hole"; plain addresses get http://.
-void baseUrl(const char* in, char* out, size_t size) {
-  const char* scheme = "http://";
-  if (strncmp(in, "https://", 8) == 0) {
-    scheme = "https://";
-    in += 8;
-  } else if (strncmp(in, "http://", 7) == 0) {
-    in += 7;
-  }
-  size_t hostLen = strcspn(in, "/");
-  snprintf(out, size, "%s%.*s", scheme, (int)hostLen, in);
-}
 
 void storeProblem(const char* text) {
   lockData();
@@ -88,6 +76,19 @@ const char* problemForCode(int code, bool hasPassword) {
   return "Pi-hole error";
 }
 
+// Saves the history. Very busy networks are scaled down to fit in 16 bits: the
+// graph only shows the share that was blocked.
+void storeHistory(PiholeStatus& next, const uint32_t* total, const uint32_t* blocked, int count) {
+  uint32_t most = 0;
+  for (int i = 0; i < count; i++) most = max(most, total[i]);
+  uint32_t divide = most / 65536 + 1;
+  next.historyCount = count;
+  for (int i = 0; i < count; i++) {
+    next.historyTotal[i] = total[i] / divide;
+    next.historyBlocked[i] = min(blocked[i], total[i]) / divide;
+  }
+}
+
 // Adds the 10-minute buckets up into hours, newest last.
 void fetchHistory(const char* base, const char* password, PiholeStatus& next) {
   JsonDocument filter;
@@ -107,11 +108,92 @@ void fetchHistory(const char* base, const char* password, PiholeStatus& next) {
     total[slot] += buckets[i]["total"] | 0u;
     blocked[slot] += buckets[i]["blocked"] | 0u;
   }
-  next.historyCount = hours;
-  for (int i = 0; i < hours; i++) {
-    next.historyTotal[i] = (uint16_t)min(total[i], (uint32_t)65535);
-    next.historyBlocked[i] = (uint16_t)min(blocked[i], (uint32_t)65535);
+  storeHistory(next, total, blocked, hours);
+}
+
+bool piholePoll(const IntegrationConfig& cfg, const char* base, PiholeStatus& next, const char*& problem) {
+  bool hasPassword = cfg.blockerPassword[0] != 0;
+  if (hasPassword && !sid[0] && !login(base, cfg.blockerPassword)) {
+    problem = "Password refused";
+    return false;
   }
+
+  JsonDocument filter;
+  filter["queries"]["total"] = true;
+  filter["queries"]["blocked"] = true;
+  filter["queries"]["percent_blocked"] = true;
+  filter["clients"]["active"] = true;
+  filter["gravity"]["domains_being_blocked"] = true;
+  JsonDocument doc;
+  int code = apiGet(base, "/api/stats/summary", cfg.blockerPassword, doc, &filter);
+  if (code != HTTP_CODE_OK) {
+    problem = problemForCode(code, hasPassword);
+    return false;
+  }
+
+  next.total = doc["queries"]["total"] | 0u;
+  next.blocked = doc["queries"]["blocked"] | 0u;
+  next.percent = doc["queries"]["percent_blocked"] | 0.0f;
+  next.clients = doc["clients"]["active"] | 0;
+  next.listed = doc["gravity"]["domains_being_blocked"] | 0u;
+
+  JsonDocument blocking;
+  if (apiGet(base, "/api/dns/blocking", cfg.blockerPassword, blocking, nullptr) == HTTP_CODE_OK) {
+    next.blocking = strcmp(blocking["blocking"] | "enabled", "disabled") != 0;
+  } else {
+    next.blocking = true;
+  }
+
+  if (!lastHistoryMs || millis() - lastHistoryMs >= PIHOLE_HISTORY_INTERVAL_SEC * 1000UL) {
+    lastHistoryMs = millis();
+    fetchHistory(base, cfg.blockerPassword, next);
+  }
+  return true;
+}
+
+// AdGuard Home, with HTTP basic auth.
+//   GET /control/status  whether protection is on
+//   GET /control/stats   queries and blocked: totals, and per hour (per day when
+//                        AdGuard is set to keep more than a day)
+bool adguardPoll(const IntegrationConfig& cfg, const char* base, PiholeStatus& next, const char*& problem) {
+  auto get = [&](const char* path, JsonDocument& doc, const JsonDocument& filter) {
+    String url = String(base) + path;
+    HttpJsonRequest request;
+    request.url = url.c_str();
+    request.filter = &filter;
+    request.user = cfg.blockerUser;
+    request.password = cfg.blockerPassword;
+    return httpJson(request, doc);
+  };
+  JsonDocument filter, stats;
+  for (const char* key : {"num_dns_queries", "num_blocked_filtering", "dns_queries", "blocked_filtering"}) {
+    filter[key] = true;
+  }
+  int code = get("/control/stats", stats, filter);
+  if (code != HTTP_CODE_OK || !stats["num_dns_queries"].is<uint32_t>()) {
+    problem = code == 401 || code == 403 ? (cfg.blockerPassword[0] ? "Login refused" : "Login needed")
+            : code == 404                ? "Not AdGuard Home"
+            : code < 0 && code != HTTP_JSON_BAD_REPLY ? "AdGuard offline" : "Bad reply";
+    return false;
+  }
+  next.total = stats["num_dns_queries"];
+  next.blocked = stats["num_blocked_filtering"] | 0u;
+  next.percent = next.total ? 100.0f * next.blocked / next.total : 0;
+
+  uint32_t total[PIHOLE_HISTORY] = {}, blocked[PIHOLE_HISTORY] = {};
+  JsonArrayConst all = stats["dns_queries"], stopped = stats["blocked_filtering"];
+  int count = min((int)all.size(), PIHOLE_HISTORY);  // oldest first
+  for (int i = 0; i < count; i++) {
+    int at = all.size() - count + i;
+    total[i] = all[at] | 0u;
+    blocked[i] = stopped[at] | 0u;
+  }
+  storeHistory(next, total, blocked, count);
+
+  JsonDocument statusFilter, reply;
+  statusFilter["protection_enabled"] = true;
+  next.blocking = get("/control/status", reply, statusFilter) != HTTP_CODE_OK || (reply["protection_enabled"] | true);
+  return true;
 }
 
 }  // namespace
@@ -129,9 +211,11 @@ void piholeRefreshNow() {
 
 void ensurePihole() {
   const IntegrationConfig& cfg = fetchConfig();
-  bool configured = cfg.piholeHost[0] != 0;
+  bool configured = cfg.blockerHost[0] != 0;
+  static uint8_t activeKind = BLOCKER_PIHOLE;
   lockData();
-  if (status.configured != configured) {
+  if (status.configured != configured || cfg.blockerKind != activeKind) {
+    activeKind = cfg.blockerKind;
     status = PiholeStatus{};
     sid[0] = 0;
     lastHistoryMs = 0;
@@ -148,44 +232,14 @@ void ensurePihole() {
   lastPollMs = millis();
 
   char base[80];
-  baseUrl(cfg.piholeHost, base, sizeof(base));
-  bool hasPassword = cfg.piholePassword[0] != 0;
-  if (hasPassword && !sid[0] && !login(base, cfg.piholePassword)) {
-    storeProblem("Password refused");
-    return;
-  }
-
-  JsonDocument filter;
-  filter["queries"]["total"] = true;
-  filter["queries"]["blocked"] = true;
-  filter["queries"]["percent_blocked"] = true;
-  filter["clients"]["active"] = true;
-  filter["gravity"]["domains_being_blocked"] = true;
-  JsonDocument doc;
-  int code = apiGet(base, "/api/stats/summary", cfg.piholePassword, doc, &filter);
-  if (code != HTTP_CODE_OK) {
-    storeProblem(problemForCode(code, hasPassword));
-    return;
-  }
-
+  httpBaseUrl(cfg.blockerHost, base, sizeof(base));
   PiholeStatus next = piholeSnapshot();  // keeps the history between its fetches
   next.configured = true;
-  next.total = doc["queries"]["total"] | 0u;
-  next.blocked = doc["queries"]["blocked"] | 0u;
-  next.percent = doc["queries"]["percent_blocked"] | 0.0f;
-  next.clients = doc["clients"]["active"] | 0;
-  next.listed = doc["gravity"]["domains_being_blocked"] | 0u;
-
-  JsonDocument blocking;
-  if (apiGet(base, "/api/dns/blocking", cfg.piholePassword, blocking, nullptr) == HTTP_CODE_OK) {
-    next.blocking = strcmp(blocking["blocking"] | "enabled", "disabled") != 0;
-  } else {
-    next.blocking = true;
-  }
-
-  if (!lastHistoryMs || millis() - lastHistoryMs >= PIHOLE_HISTORY_INTERVAL_SEC * 1000UL) {
-    lastHistoryMs = millis();
-    fetchHistory(base, cfg.piholePassword, next);
+  const char* problem = "Can't connect";
+  bool ok = cfg.blockerKind == BLOCKER_ADGUARD ? adguardPoll(cfg, base, next, problem) : piholePoll(cfg, base, next, problem);
+  if (!ok) {
+    storeProblem(problem);
+    return;
   }
 
   next.ok = next.hasData = true;

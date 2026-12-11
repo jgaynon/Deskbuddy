@@ -1,6 +1,8 @@
-// Bambu Lab printer (A1, P1, X1) status over the printer's local MQTT server.
+// 3D printer status, and the pop-up when a print finishes or fails.
 //
-// The printer runs an MQTT broker on port 8883 (TLS, self-signed certificate).
+// Klipper and OctoPrint are asked every few seconds (printer_http.cpp). A Bambu
+// Lab printer (A1, P1, X1) reports by itself over its local MQTT server,
+// on port 8883 (TLS, self-signed certificate).
 // Log in as "bblp" with the LAN access code from the printer's screen,
 // subscribe to device/<serial>/report and ask for a full status once with a
 // "pushall" request; after that the printer sends changes as they happen.
@@ -20,20 +22,24 @@ namespace {
 constexpr unsigned long PUSHALL_INTERVAL_MS = 30UL * 60UL * 1000UL;
 constexpr unsigned long RETRY_MIN_MS = 30UL * 1000UL;
 constexpr unsigned long RETRY_MAX_MS = 5UL * 60UL * 1000UL;
+constexpr unsigned long POLL_PRINTING_MS = 5UL * 1000UL;  // Klipper and OctoPrint
+constexpr unsigned long POLL_IDLE_MS = 10UL * 1000UL;
 
 WiFiClientSecure tlsClient;
 PubSubClient mqtt(tlsClient);
 
 PrinterStatus status = {};  // guarded by dataMutex
-char activeHost[40] = "";   // settings the current connection uses
+uint8_t activeKind = PRINTER_BAMBU;  // settings the current connection uses
+char activeHost[64] = "";
 char activeSerial[24] = "";
-char activeCode[16] = "";
+char activeCode[64] = "";
 char reportTopic[48] = "";
 char requestTopic[48] = "";
 
 unsigned long nextAttemptMs = 0;
 unsigned long retryDelayMs = 0;
 unsigned long lastPushAllMs = 0;
+int failedPolls = 0;  // in a row
 
 // For the "print finished" alert (touched only by the fetch task, except the
 // pending alert, which is guarded by dataMutex).
@@ -76,6 +82,9 @@ void noteStateChange(const char* state, const char* job) {
     strlcpy(pendingDetail, job[0] ? job : "3D printer", sizeof(pendingDetail));
     alertPending = true;
     unlockData();
+    sawActiveJob = false;
+  } else if (sawActiveJob && strcmp(state, "CANCELLED") == 0) {
+    logEvent(EV_INFO, "Print cancelled: %s", job[0] ? job : "3D printer");
     sawActiveJob = false;
   }
   strlcpy(lastState, state, sizeof(lastState));
@@ -159,6 +168,33 @@ void connectPrinter() {
   requestPushAll();
 }
 
+// Klipper and OctoPrint: ask for everything, every few seconds.
+void pollPrinter(const IntegrationConfig& cfg) {
+  if ((long)(millis() - nextAttemptMs) < 0) return;
+  PrinterStatus next = {};
+  next.nozzleC = next.bedC = NAN;
+  const char* problem = "Can't connect";
+  bool ok = cfg.printerKind == PRINTER_KLIPPER ? moonrakerPoll(cfg, next, problem) : octoprintPoll(cfg, next, problem);
+  if (!ok) {
+    // One missed answer is no reason to show "Offline" in the middle of a print.
+    if (++failedPolls == 1 && printerSnapshot().connected) {
+      nextAttemptMs = millis() + POLL_PRINTING_MS;
+      return;
+    }
+    setProblem(problem);
+    scheduleRetry();
+    return;
+  }
+  failedPolls = 0;
+  retryDelayMs = 0;
+  next.configured = next.connected = next.hasData = true;
+  lockData();
+  status = next;
+  unlockData();
+  noteStateChange(next.state, next.job);
+  nextAttemptMs = millis() + (printerJobActive(next.state) ? POLL_PRINTING_MS : POLL_IDLE_MS);
+}
+
 }  // namespace
 
 bool printerJobActive(const char* state) {
@@ -174,6 +210,7 @@ const char* printerStateLabel(const char* state) {
   if (strcmp(state, "PAUSE") == 0) return "Paused";
   if (strcmp(state, "FINISH") == 0) return "Done";
   if (strcmp(state, "FAILED") == 0) return "Failed";
+  if (strcmp(state, "CANCELLED") == 0) return "Cancelled";
   return state[0] ? state : "Unknown";
 }
 
@@ -198,19 +235,23 @@ void printerDisconnect() {
 
 void printerService() {
   const IntegrationConfig& cfg = fetchConfig();
-  bool configured = cfg.bblHost[0] && cfg.bblSerial[0] && cfg.bblCode[0];
+  bool configured = cfg.printerHost[0] && (cfg.printerKind == PRINTER_KLIPPER || cfg.printerSecret[0]) &&
+                    (cfg.printerKind != PRINTER_BAMBU || cfg.printerSerial[0]);
 
   // Settings changed: start over with the new ones.
-  if (strcmp(cfg.bblHost, activeHost) || strcmp(cfg.bblSerial, activeSerial) || strcmp(cfg.bblCode, activeCode)) {
+  if (cfg.printerKind != activeKind || strcmp(cfg.printerHost, activeHost) || strcmp(cfg.printerSerial, activeSerial) ||
+      strcmp(cfg.printerSecret, activeCode)) {
     if (mqtt.connected()) mqtt.disconnect();
-    strlcpy(activeHost, cfg.bblHost, sizeof(activeHost));
-    strlcpy(activeSerial, cfg.bblSerial, sizeof(activeSerial));
-    strlcpy(activeCode, cfg.bblCode, sizeof(activeCode));
+    activeKind = cfg.printerKind;
+    strlcpy(activeHost, cfg.printerHost, sizeof(activeHost));
+    strlcpy(activeSerial, cfg.printerSerial, sizeof(activeSerial));
+    strlcpy(activeCode, cfg.printerSecret, sizeof(activeCode));
     lockData();
     status = PrinterStatus{};
     unlockData();
     lastState[0] = 0;
     sawActiveJob = false;
+    failedPolls = 0;
     retryDelayMs = 0;
     nextAttemptMs = millis();
   }
@@ -220,6 +261,10 @@ void printerService() {
   bool wasConnected = status.connected;
   unlockData();
   if (!configured) return;
+  if (cfg.printerKind != PRINTER_BAMBU) {
+    pollPrinter(cfg);
+    return;
+  }
 
   if (mqtt.connected()) {
     mqtt.loop();

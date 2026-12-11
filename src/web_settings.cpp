@@ -1,5 +1,6 @@
 // The settings web page (GET /) and saving it (POST /save).
 #include "app.h"
+#include <memory>
 
 // =========================================================
 // WEB SERVER
@@ -102,8 +103,80 @@ void printSecretField(Print& page, const char* label, const char* name, bool isS
               label, name, isSet ? "Saved (leave empty to keep)" : "Not set");
 }
 
-// Printer and Proxmox connection details. Secrets are write-only: the page
-// never shows them, and leaving the field empty keeps the saved value.
+// The service menu of a block. Anything in the block with data-for='0 2' only
+// shows while service 0 or 2 is chosen (syncKind in the page's script).
+void printKindField(Print& page, const char* name, uint8_t selected, std::initializer_list<const char*> labels) {
+  page.printf("<div class='kind'><label class='label'>Service</label><select name='%s' data-kind='1'>", name);
+  int i = 0;
+  for (const char* label : labels) {
+    page.printf("<option value='%d'%s>%s</option>", i, i == selected ? " selected" : "", label);
+    i++;
+  }
+  page.print("</select></div>");
+}
+
+void printTextField(Print& page, const char* label, const char* name, const char* placeholder, const char* value,
+                    size_t size, const char* attributes = "") {
+  page.printf("<div %s><label class='label'>%s</label><input name='%s' maxlength='%u' placeholder='%s' value='%s'></div>",
+              attributes, label, name, (unsigned)(size - 1), placeholder, htmlEscape(value).c_str());
+}
+
+void printStatusLine(Print& page, const String& status) {
+  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>", htmlEscape(status).c_str());
+}
+
+// Custom widgets: where the number comes from and how to show it.
+void printCustomPanel(Print& page) {
+  page.print("<div class='panel' data-panel='custom'>");
+  page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Custom widgets</h2><span class='panel-chevron'>&#9662;</span></button>");
+  page.print("<div class='panel-body'>");
+  page.print("<p>Show any number or short text. Enter an address that answers with JSON (Home Assistant, Grafana, your own script), or leave the address empty and send values to <b>/api/custom</b>. Then pick the widget under <b>Screens</b>. The setup guide has examples.</p>");
+  std::unique_ptr<CustomConfig> copy(new CustomConfig);  // big: keep it off the stack
+  CustomConfig& cfg = *copy;
+  for (int i = 0; i < CUSTOM_COUNT; i++) {
+    customConfigSnapshot(i, cfg);
+    CustomStatus st = customSnapshot(i);
+    page.printf("<div class='settings-block'><span class='settings-title'>Custom %d</span>", i + 1);
+    String status = !st.configured ? String("Not set up")
+                  : st.problem[0] && !st.ok ? String(st.problem)
+                  : st.hasData ? String("Showing ") + st.text + (st.unit[0] ? String(" ") + st.unit : String(""))
+                  : st.fetched ? String("Connecting...") : String("Nothing sent yet");
+    printStatusLine(page, status);
+    char name[12];
+    auto field = [&](const char* suffix) {
+      snprintf(name, sizeof(name), "cu%d%s", i, suffix);
+      return name;
+    };
+    page.print("<div class='grid'>");
+    printTextField(page, "Name", field("name"), "Solar", cfg.name, sizeof(cfg.name));
+    printTextField(page, "Unit", field("unit"), "W", cfg.unit, sizeof(cfg.unit));
+    printTextField(page, "Address", field("url"), "192.168.1.5:8123/api/states/sensor.solar", cfg.url, sizeof(cfg.url),
+                   "style='grid-column:1 / -1;'");
+    printTextField(page, "Where the value is", field("path"), "state", cfg.path, sizeof(cfg.path));
+    printSecretField(page, "Key or token (optional)", field("key"), cfg.key[0] != 0);
+    page.printf("<div><label class='label'>Fetch</label><select name='%s'>", field("sec"));
+    const int choices[] = {10, 30, 60, 300, 900, 3600};
+    const char* labels[] = {"Every 10 seconds", "Every 30 seconds", "Every minute", "Every 5 minutes", "Every 15 minutes", "Every hour"};
+    for (int k = 0; k < 6; k++) {
+      page.printf("<option value='%d'%s>%s</option>", choices[k], cfg.everySec == choices[k] ? " selected" : "", labels[k]);
+    }
+    page.printf("</select></div><div><label class='label'>Decimals</label><select name='%s'>", field("dec"));
+    page.printf("<option value='255'%s>Automatic</option>", cfg.decimals == CUSTOM_DECIMALS_AUTO ? " selected" : "");
+    for (int d = 0; d <= 3; d++) page.printf("<option value='%d'%s>%d</option>", d, cfg.decimals == d ? " selected" : "", d);
+    page.printf("</select></div><div><label class='label'>Full bar at</label><input type='number' step='any' min='0' name='%s' placeholder='No bar' value='", field("bar"));
+    if (cfg.barMax > 0) page.print(String(cfg.barMax, cfg.barMax == roundf(cfg.barMax) ? 0 : 2));
+    page.print("'></div></div>");
+    if (cfg.key[0]) {
+      page.printf("<label class='check' style='margin-top:10px;'><input type='checkbox' name='%s' value='1'>Remove the saved key</label>", field("keyx"));
+    }
+    page.print("</div>");
+  }
+  page.print("<div class='footer-note'>Put keys in the key field, not in the address: anyone on your network can read the address on this page. A key is sent as a bearer token; write <b>Header-Name: key</b> to use another header.</div>");
+  page.print("</div></div>");
+}
+
+// Connection details of other devices. Secrets are write-only: the page never
+// shows them, and leaving the field empty keeps the saved value.
 void printIntegrationsPanel(Print& page) {
   IntegrationConfig cfg = integrationsSnapshot();
   PrinterStatus printer = printerSnapshot();
@@ -112,79 +185,89 @@ void printIntegrationsPanel(Print& page) {
   page.print("<div class='panel' data-panel='integrations'>");
   page.print("<button type='button' class='panel-toggle' aria-expanded='true'><h2>Integrations</h2><span class='panel-chevron'>&#9662;</span></button>");
   page.print("<div class='panel-body'>");
-  page.print("<p>Show other devices on your network as widgets. Access codes and tokens stay on Ghostlight and are never shown here again. Clear the address to switch an integration off.</p>");
+  page.print("<p>Show other devices on your network as widgets. Passwords, keys and access codes stay on Ghostlight and are never shown here again. Clear the address to switch one off. Choosing another service forgets the saved password or key.</p>");
 
   String printerGood = String("Connected") + (printer.hasData ? String(", ") + printerStateLabel(printer.state) : String(""));
-  page.print("<div class='settings-block'><span class='settings-title'>Bambu Lab printer</span>");
-  page.print("<div class='settings-desc'>For the 3D printer widgets. Works with A1, P1 and X1 printers on the same network. The serial number and the LAN access code are in the printer's settings on its screen. If Ghostlight can't connect, turn on LAN Only mode and Developer mode on the printer.</div>");
-  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
-              htmlEscape(integrationStatusText(printer.configured, printer.connected, printer.problem, printerGood)).c_str());
-  page.print("<div class='grid-3'>");
-  page.printf("<div><label class='label'>IP address</label><input name='bblHost' placeholder='192.168.1.50' value='%s'></div>", htmlEscape(cfg.bblHost).c_str());
-  page.printf("<div><label class='label'>Serial number</label><input name='bblSerial' value='%s'></div>", htmlEscape(cfg.bblSerial).c_str());
-  printSecretField(page, "LAN access code", "bblCode", cfg.bblCode[0] != 0);
+  page.print("<div class='settings-block'><span class='settings-title'>3D printer</span>");
+  printStatusLine(page, integrationStatusText(printer.configured, printer.connected, printer.problem, printerGood));
+  printKindField(page, "prnKind", cfg.printerKind, {"Bambu Lab (A1, P1, X1)", "Klipper (Mainsail, Fluidd, Moonraker)", "OctoPrint"});
+  page.print("<div class='settings-desc' data-for='0'>The serial number and the LAN access code are in the printer's settings on its screen. If Ghostlight can't connect, turn on LAN Only mode and Developer mode on the printer.</div>");
+  page.print("<div class='settings-desc' data-for='1'>The address you use for Mainsail or Fluidd, or Moonraker's own (port 7125). The API key is only needed if Moonraker asks for one.</div>");
+  page.print("<div class='settings-desc' data-for='2'>In OctoPrint, create a key under <b>Settings &gt; Application Keys</b>.</div>");
+  page.print("<div class='grid'>");
+  printTextField(page, "Address", "bblHost", "192.168.1.50", cfg.printerHost, sizeof(cfg.printerHost));
+  printTextField(page, "Serial number", "bblSerial", "", cfg.printerSerial, sizeof(cfg.printerSerial), "data-for='0'");
+  printSecretField(page, "<span data-for='0'>LAN access code</span><span data-for='1'>API key (optional)</span><span data-for='2'>API key</span>",
+                   "bblCode", cfg.printerSecret[0] != 0);
   page.print("</div></div>");
 
-  String pveGood = String("Connected") + (pve.hasData ? String(", node ") + pve.node : String(""));
-  page.print("<div class='settings-block'><span class='settings-title'>Proxmox VE</span>");
-  page.print("<div class='settings-desc'>For the Proxmox widgets. In Proxmox, create an API token under Datacenter &gt; Permissions &gt; API Tokens, and give it read-only access: the <b>PVEAuditor</b> role on <b>/</b>. Leave Node empty to use the first one.</div>");
-  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
-              htmlEscape(integrationStatusText(pve.configured, pve.ok, pve.problem, pveGood)).c_str());
+  String pveGood = String("Connected") + (pve.hasData ? String(", ") + pve.node : String(""));
+  page.print("<div class='settings-block'><span class='settings-title'>Server</span>");
+  printStatusLine(page, integrationStatusText(pve.configured, pve.ok, pve.problem, pveGood));
+  printKindField(page, "srvKind", cfg.serverKind, {"Proxmox VE", "Glances (any Linux, Mac or Windows server)"});
+  page.print("<div class='settings-desc' data-for='0'>In Proxmox, create an API token under Datacenter &gt; Permissions &gt; API Tokens, and give it read-only access: the <b>PVEAuditor</b> role on <b>/</b>. Leave Node empty to use the first one.</div>");
+  page.print("<div class='settings-desc' data-for='1'>Run <b>glances -w</b> on the server; it listens on port 61208. The user name and password are only needed if you set them in Glances.</div>");
   page.print("<div class='grid'>");
-  page.printf("<div><label class='label'>Address</label><input name='pveHost' placeholder='192.168.1.10:8006' value='%s'></div>", htmlEscape(cfg.pveHost).c_str());
-  page.printf("<div><label class='label'>Node</label><input name='pveNode' placeholder='pve' value='%s'></div>", htmlEscape(cfg.pveNode).c_str());
-  page.printf("<div><label class='label'>Token ID</label><input name='pveTokId' placeholder='root@pam!ghostlight' value='%s'></div>", htmlEscape(cfg.pveTokenId).c_str());
-  printSecretField(page, "Token secret", "pveSecret", cfg.pveSecret[0] != 0);
-  // Storage for the small widget: the ones Proxmox reported, plus the saved one
-  // in case Proxmox can't be reached right now.
+  printTextField(page, "Address", "pveHost", "192.168.1.10", cfg.serverHost, sizeof(cfg.serverHost));
+  printTextField(page, "Node", "pveNode", "pve", cfg.serverNode, sizeof(cfg.serverNode), "data-for='0'");
+  printTextField(page, "<span data-for='0'>Token ID</span><span data-for='1'>User name (optional)</span>", "pveTokId",
+                 "", cfg.serverUser, sizeof(cfg.serverUser));
+  printSecretField(page, "<span data-for='0'>Token secret</span><span data-for='1'>Password (optional)</span>", "pveSecret",
+                   cfg.serverSecret[0] != 0);
+  // Storage for the small widget: the ones the server reported, plus the saved
+  // one in case it can't be reached right now.
   page.print("<div style='grid-column:1 / -1;'><label class='label'>Storage widget shows</label><select name='pveStore'>");
-  page.printf("<option value=''%s>The fullest storage</option>", cfg.pveStorage[0] ? "" : " selected");
-  bool savedListed = cfg.pveStorage[0] == 0;
+  page.printf("<option value=''%s>The fullest storage</option>", cfg.serverStorage[0] ? "" : " selected");
+  bool savedListed = cfg.serverStorage[0] == 0;
   for (int i = 0; i < pve.storageCount; i++) {
     const PveStorage& st = pve.storages[i];
-    bool selected = strcmp(st.name, cfg.pveStorage) == 0;
+    bool selected = strcmp(st.name, cfg.serverStorage) == 0;
     savedListed = savedListed || selected;
     page.printf("<option value='%s'%s>%s (%d%%)</option>", htmlEscape(st.name).c_str(), selected ? " selected" : "",
                 htmlEscape(st.name).c_str(), (int)lround(st.used / st.total * 100.0));
   }
   if (!savedListed) {
-    page.printf("<option value='%s' selected>%s</option>", htmlEscape(cfg.pveStorage).c_str(), htmlEscape(cfg.pveStorage).c_str());
+    page.printf("<option value='%s' selected>%s</option>", htmlEscape(cfg.serverStorage).c_str(), htmlEscape(cfg.serverStorage).c_str());
   }
   page.print("</select><div class='muted' style='margin-top:8px;'>The full-width storage widget always shows the three fullest.</div></div>");
   page.print("</div></div>");
 
   PiholeStatus pihole = piholeSnapshot();
   String piholeGood = String("Connected, ") + (pihole.blocking ? "blocking on" : "blocking off");
-  page.print("<div class='settings-block'><span class='settings-title'>Pi-hole</span>");
-  page.print("<div class='settings-desc'>For the Pi-hole widget (Pi-hole v6). Leave the password empty if your Pi-hole has none; otherwise use an app password from Pi-hole's <b>Settings &gt; Web interface / API</b>.</div>");
-  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
-              htmlEscape(integrationStatusText(pihole.configured, pihole.ok, pihole.problem, piholeGood)).c_str());
+  page.print("<div class='settings-block'><span class='settings-title'>Ad blocker</span>");
+  printStatusLine(page, integrationStatusText(pihole.configured, pihole.ok, pihole.problem, piholeGood));
+  printKindField(page, "blkKind", cfg.blockerKind, {"Pi-hole v6", "AdGuard Home"});
+  page.print("<div class='settings-desc' data-for='0'>Leave the password empty if your Pi-hole has none; otherwise use an app password from Pi-hole's <b>Settings &gt; Web interface / API</b>.</div>");
+  page.print("<div class='settings-desc' data-for='1'>The address, user name and password you use for AdGuard Home's web page.</div>");
   page.print("<div class='grid'>");
-  page.printf("<div><label class='label'>Address</label><input name='phHost' placeholder='192.168.1.2' value='%s'></div>", htmlEscape(cfg.piholeHost).c_str());
-  printSecretField(page, "Password (optional)", "phPass", cfg.piholePassword[0] != 0);
+  printTextField(page, "Address", "phHost", "192.168.1.2", cfg.blockerHost, sizeof(cfg.blockerHost));
+  printTextField(page, "User name", "blkUser", "", cfg.blockerUser, sizeof(cfg.blockerUser), "data-for='1'");
+  printSecretField(page, "Password<span data-for='0'> (optional)</span>", "phPass", cfg.blockerPassword[0] != 0);
   page.print("</div>");
-  if (cfg.piholePassword[0]) {
+  if (cfg.blockerPassword[0]) {
     page.print("<label class='check' style='margin-top:8px;'><input type='checkbox' name='phPassClear' value='1'>Remove the saved password</label>");
   }
   page.print("</div>");
 
   DiskStatus disk = diskSnapshot();
   String diskGood = String("Connected, ") + disk.count + " drives";
-  page.print("<div class='settings-block'><span class='settings-title'>Scrutiny</span>");
-  page.print("<div class='settings-desc'>For the disk health widget, and a pop-up when a drive starts failing. Enter the address of Scrutiny's web interface.</div>");
-  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
-              htmlEscape(integrationStatusText(disk.configured, disk.ok, disk.problem, diskGood)).c_str());
-  page.printf("<div><label class='label'>Address</label><input name='scrHost' placeholder='192.168.1.20:8080' value='%s'></div>", htmlEscape(cfg.scrutinyHost).c_str());
+  page.print("<div class='settings-block'><span class='settings-title'>Disk health</span>");
+  printStatusLine(page, integrationStatusText(disk.configured, disk.ok, disk.problem, diskGood));
+  page.print("<div class='settings-desc'>From Scrutiny. Also pops up when a drive starts failing. Enter the address of its web interface.</div>");
+  printTextField(page, "Address", "scrHost", "192.168.1.20:8080", cfg.scrutinyHost, sizeof(cfg.scrutinyHost));
   page.print("</div>");
 
   DownloadsStatus dl = downloadsSnapshot();
-  page.print("<div class='settings-block'><span class='settings-title'>SABnzbd</span>");
-  page.print("<div class='settings-desc'>For the downloads widget. The API key is in SABnzbd under <b>Config &gt; General &gt; Security</b>.</div>");
-  page.printf("<div class='muted' style='margin-bottom:10px;'>Status: %s</div>",
-              htmlEscape(integrationStatusText(dl.configured, dl.ok, dl.problem, "Connected")).c_str());
+  page.print("<div class='settings-block'><span class='settings-title'>Downloads</span>");
+  printStatusLine(page, integrationStatusText(dl.configured, dl.ok, dl.problem, "Connected"));
+  printKindField(page, "dlKind", cfg.downloadsKind, {"SABnzbd", "qBittorrent", "Transmission"});
+  page.print("<div class='settings-desc' data-for='0'>The API key is in SABnzbd under <b>Config &gt; General &gt; Security</b>.</div>");
+  page.print("<div class='settings-desc' data-for='1'>The address, user name and password of qBittorrent's web interface. Leave the login empty if qBittorrent skips it on your network.</div>");
+  page.print("<div class='settings-desc' data-for='2'>The address of Transmission's web interface (port 9091). The login is only needed if you set one.</div>");
   page.print("<div class='grid'>");
-  page.printf("<div><label class='label'>Address</label><input name='sabHost' placeholder='192.168.1.30:8080' value='%s'></div>", htmlEscape(cfg.sabHost).c_str());
-  printSecretField(page, "API key", "sabKey", cfg.sabKey[0] != 0);
+  printTextField(page, "Address", "sabHost", "192.168.1.30:8080", cfg.downloadsHost, sizeof(cfg.downloadsHost));
+  printTextField(page, "User name", "dlUser", "", cfg.downloadsUser, sizeof(cfg.downloadsUser), "data-for='1 2'");
+  printSecretField(page, "<span data-for='0'>API key</span><span data-for='1 2'>Password</span>", "sabKey", cfg.downloadsSecret[0] != 0);
   page.print("</div></div>");
 
   AgileSummary agile = agileSummary();
@@ -228,7 +311,6 @@ void handleRoot() {
   String bg     = prefs.getString("bg", "slate");
   String txt    = prefs.getString("text", "standard");
   String units  = prefs.getString("units", "metric");
-  String region = prefs.getString("region", "europe");
   String tz     = sanitizeTimezoneKey(prefs.getString("tz", "europe_central"));
   String nickname = prefs.getString("nickname", "");
   bool flashMode = prefs.getBool("flashMode", false);
@@ -334,13 +416,23 @@ void handleRoot() {
   page.print("<option value='30'" + String(sleepIntervalMin==30?" selected":"") + ">30 minutes</option>");
   page.print("<option value='60'" + String(sleepIntervalMin==60?" selected":"") + ">1 hour</option>");
   page.print("</select><div class='muted' style='margin-top:8px;'>Sleep dims the screen first, then turns it fully off after 60 seconds.</div></div>");
-  page.print("<div><label class='label'>Measurement system</label><select name='units'>");
+  page.print("<div><label class='label'>Temperature and rain</label><select name='units'>");
   page.print("<option value='metric'"   + String(units=="metric"?" selected":"")   + ">Celsius / mm</option>");
   page.print("<option value='imperial'" + String(units=="imperial"?" selected":"") + ">Fahrenheit / inches</option>");
   page.print("</select></div>");
+  page.print("<div><label class='label'>Wind speed</label><select name='wind'>");
+  const char* windKeys[4] = {"ms", "kmh", "mph", "kn"};
+  const char* windNames[4] = {"Metres per second", "Kilometres per hour", "Miles per hour", "Knots"};
+  for (int i = 0; i < 4; i++) {
+    page.printf("<option value='%s'%s>%s</option>", windKeys[i], windUnitKey == windKeys[i] ? " selected" : "", windNames[i]);
+  }
+  page.print("</select></div>");
   page.print("<div><label class='label'>Date format</label><select name='region'>");
-  page.print("<option value='europe'" + String(region=="europe"?" selected":"") + ">European: dd.mm.yyyy</option>");
-  page.print("<option value='us'" + String(region=="us"?" selected":"") + ">US: mm/dd/yyyy</option>");
+  const char* dateKeys[4] = {"europe", "slash", "us", "iso"};
+  const char* dateNames[4] = {"31.12.2026", "31/12/2026", "12/31/2026", "2026-12-31"};
+  for (int i = 0; i < 4; i++) {
+    page.printf("<option value='%s'%s>%s</option>", dateKeys[i], regionFormatKey == dateKeys[i] ? " selected" : "", dateNames[i]);
+  }
   page.print("</select></div>");
   page.print("<div><label class='label'>Clock format</label><select name='clock'>");
   page.print("<option value='24'" + String(clockFormatKey=="24"?" selected":"") + ">24-hour: 14:30</option>");
@@ -381,6 +473,7 @@ void handleRoot() {
 
   printScreensPanel(page);
   printIntegrationsPanel(page);
+  printCustomPanel(page);
 
   page.print("</div><div class='stack'>");
 
@@ -459,10 +552,47 @@ void handleRoot() {
   page.print("});");
   page.print("function syncRow(left){var right=document.querySelector('select[name=\"'+left.dataset.pair+'\"]');if(!right)return;var opt=left.options[left.selectedIndex];right.disabled=!!(opt&&opt.dataset.wide);}");
   page.print("document.querySelectorAll('select[data-pair]').forEach(function(left){syncRow(left);left.addEventListener('change',function(){syncRow(left);});});");
+  page.print("function syncKind(sel){sel.closest('.settings-block').querySelectorAll('[data-for]').forEach(function(el){el.hidden=el.dataset.for.split(' ').indexOf(sel.value)<0;});}");
+  page.print("document.querySelectorAll('select[data-kind]').forEach(function(sel){var first=sel.value;syncKind(sel);sel.addEventListener('change',function(){syncKind(sel);sel.closest('.settings-block').querySelectorAll('input[type=password]').forEach(function(p){if(!p.dataset.was)p.dataset.was=p.placeholder;p.placeholder=sel.value===first?p.dataset.was:'Not set';});});});");
   page.print("</script>");
   page.print("</div></body></html>");
 
   page.end();
+}
+
+// Copies a text field from the form, if it's there.
+static void takeField(const char* name, char* out, size_t size, bool keepIfEmpty) {
+  if (!server.hasArg(name)) return;
+  String value = server.arg(name);
+  value.trim();
+  if (keepIfEmpty && value.length() == 0) return;
+  strlcpy(out, value.c_str(), size);
+}
+
+static void takeCustomWidgets() {
+  std::unique_ptr<CustomConfig> copy(new CustomConfig);  // big: keep it off the stack
+  CustomConfig& custom = *copy;
+  for (int i = 0; i < CUSTOM_COUNT; i++) {
+    customConfigSnapshot(i, custom);
+    char field[12];
+    auto name = [&](const char* suffix) {
+      snprintf(field, sizeof(field), "cu%d%s", i, suffix);
+      return field;
+    };
+    if (!server.hasArg(name("url"))) continue;  // not the settings page
+    takeField(name("name"), custom.name, sizeof(custom.name), false);
+    takeField(name("unit"), custom.unit, sizeof(custom.unit), false);
+    takeField(name("url"), custom.url, sizeof(custom.url), false);
+    takeField(name("path"), custom.path, sizeof(custom.path), false);
+    takeField(name("key"), custom.key, sizeof(custom.key), true);
+    if (server.arg(name("keyx")) == "1" || !custom.url[0]) custom.key[0] = 0;
+    int decimals = server.arg(name("dec")).toInt();
+    custom.decimals = decimals >= 0 && decimals <= 3 ? decimals : CUSTOM_DECIMALS_AUTO;
+    custom.everySec = constrain((int)server.arg(name("sec")).toInt(), 10, 3600);
+    custom.barMax = max(server.arg(name("bar")).toFloat(), 0.0f);
+    customApplyConfig(i, custom);
+    saveCustomWidget(i);
+  }
 }
 
 void handleSave() {
@@ -496,7 +626,7 @@ void handleSave() {
   if (newLoc.length() == 0) newLoc = "Unknown";
   if (newNickname.length() > 24) newNickname = newNickname.substring(0, 24);
   if (newUnits != "metric" && newUnits != "imperial") newUnits = "metric";
-  if (newRegion != "europe" && newRegion != "us") newRegion = "europe";
+  newRegion = sanitizeDateFormat(newRegion);
   if (newClock != "24" && newClock != "12") newClock = "24";
   newTz = sanitizeTimezoneKey(newTz);
 
@@ -518,6 +648,7 @@ void handleSave() {
   LAT = newLat;
   LNG = newLng;
   unitKey = newUnits;
+  if (server.hasArg("wind")) windUnitKey = sanitizeWindUnit(server.arg("wind"));
   regionFormatKey = newRegion;
   clockFormatKey = newClock;
   timezoneKey = newTz;
@@ -542,26 +673,36 @@ void handleSave() {
   if (!screenHasWidgets(currentScreen)) currentScreen = 0;
 
   IntegrationConfig cfg = integrationsSnapshot();
-  auto takeField = [](const char* name, char* out, size_t size, bool keepIfEmpty) {
+  // Another service: forget the old one's secret, so it isn't sent to the new one.
+  auto takeKind = [](const char* name, uint8_t& kind, uint8_t kinds, char* secret) {
     if (!server.hasArg(name)) return;
-    String value = server.arg(name);
-    value.trim();
-    if (keepIfEmpty && value.length() == 0) return;
-    strlcpy(out, value.c_str(), size);
+    int chosen = server.arg(name).toInt();
+    if (chosen < 0 || chosen >= kinds || chosen == kind) return;
+    kind = chosen;
+    secret[0] = 0;
   };
-  takeField("bblHost", cfg.bblHost, sizeof(cfg.bblHost), false);
-  takeField("bblSerial", cfg.bblSerial, sizeof(cfg.bblSerial), false);
-  takeField("bblCode", cfg.bblCode, sizeof(cfg.bblCode), true);
-  takeField("pveHost", cfg.pveHost, sizeof(cfg.pveHost), false);
-  takeField("pveNode", cfg.pveNode, sizeof(cfg.pveNode), false);
-  takeField("pveTokId", cfg.pveTokenId, sizeof(cfg.pveTokenId), false);
-  takeField("pveStore", cfg.pveStorage, sizeof(cfg.pveStorage), false);
-  takeField("phHost", cfg.piholeHost, sizeof(cfg.piholeHost), false);
-  takeField("phPass", cfg.piholePassword, sizeof(cfg.piholePassword), true);
-  if (server.arg("phPassClear") == "1") cfg.piholePassword[0] = 0;
+  takeKind("prnKind", cfg.printerKind, PRINTER_KINDS, cfg.printerSecret);
+  uint8_t oldServerKind = cfg.serverKind;
+  String oldServerUser = cfg.serverUser;
+  takeKind("srvKind", cfg.serverKind, SERVER_KINDS, cfg.serverSecret);
+  takeKind("blkKind", cfg.blockerKind, BLOCKER_KINDS, cfg.blockerPassword);
+  takeKind("dlKind", cfg.downloadsKind, DOWNLOADS_KINDS, cfg.downloadsSecret);
+  takeField("blkUser", cfg.blockerUser, sizeof(cfg.blockerUser), false);
+  takeField("dlUser", cfg.downloadsUser, sizeof(cfg.downloadsUser), false);
+  takeField("bblHost", cfg.printerHost, sizeof(cfg.printerHost), false);
+  takeField("bblSerial", cfg.printerSerial, sizeof(cfg.printerSerial), false);
+  takeField("bblCode", cfg.printerSecret, sizeof(cfg.printerSecret), true);
+  takeField("pveHost", cfg.serverHost, sizeof(cfg.serverHost), false);
+  takeField("pveNode", cfg.serverNode, sizeof(cfg.serverNode), false);
+  takeField("pveTokId", cfg.serverUser, sizeof(cfg.serverUser), false);
+  if (cfg.serverKind != oldServerKind && oldServerUser == cfg.serverUser) cfg.serverUser[0] = 0;  // the other service's
+  takeField("pveStore", cfg.serverStorage, sizeof(cfg.serverStorage), false);
+  takeField("phHost", cfg.blockerHost, sizeof(cfg.blockerHost), false);
+  takeField("phPass", cfg.blockerPassword, sizeof(cfg.blockerPassword), true);
+  if (server.arg("phPassClear") == "1") cfg.blockerPassword[0] = 0;
   takeField("scrHost", cfg.scrutinyHost, sizeof(cfg.scrutinyHost), false);
-  takeField("sabHost", cfg.sabHost, sizeof(cfg.sabHost), false);
-  takeField("sabKey", cfg.sabKey, sizeof(cfg.sabKey), true);
+  takeField("sabHost", cfg.downloadsHost, sizeof(cfg.downloadsHost), false);
+  takeField("sabKey", cfg.downloadsSecret, sizeof(cfg.downloadsSecret), true);
   takeField("agRegion", cfg.agileRegion, sizeof(cfg.agileRegion), false);
   if (!strchr("ABCDEFGHJKLMNP", cfg.agileRegion[0]) ) cfg.agileRegion[0] = 0;
   takeField("agProduct", cfg.agileProduct, sizeof(cfg.agileProduct), false);
@@ -582,11 +723,13 @@ void handleSave() {
     cfg.agileQuietFrom = constrain((int)server.arg("agQuiet0").toInt(), 0, 23);
     cfg.agileQuietTo = constrain((int)server.arg("agQuiet1").toInt(), 0, 23);
   }
-  takeField("pveSecret", cfg.pveSecret, sizeof(cfg.pveSecret), true);
+  takeField("pveSecret", cfg.serverSecret, sizeof(cfg.serverSecret), true);
   lockData();
   integrations = cfg;
   integrationsVersion++;
   unlockData();
+
+  takeCustomWidgets();
 
   for (int i = 0; i < 6; i++) {
     String key = String("timer") + String(i);
@@ -600,6 +743,7 @@ void handleSave() {
   prefs.putString("bg", newBg);
   prefs.putString("text", newText);
   prefs.putString("units", unitKey);
+  prefs.putString("wind", windUnitKey);
   prefs.putString("region", regionFormatKey);
   prefs.putString("clock", clockFormatKey);
   prefs.putString("tz", timezoneKey);
