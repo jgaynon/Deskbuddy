@@ -18,7 +18,7 @@
 
 Ghostlight turns a cheap ESP32 touchscreen into a small dashboard for your desk. It shows the time and weather, and can keep an eye on your 3D printer, home server, PC and electricity prices. You set it up from a web page on your own network, so there's normally no code to edit.
 
-![Four Ghostlight screens: the clock and weather, a 3D printer and home server, electricity prices, and the music player](docs/screens.png)
+![Four Ghostlight screens: the clock and weather; a 3D printer, home server, ad blocker, custom solar widget and downloads; electricity prices; and the music player](docs/screens.png)
 
 <p align="center"><sub>Real screenshots from the device, filled with made-up data.</sub></p>
 
