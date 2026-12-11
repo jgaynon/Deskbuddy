@@ -272,18 +272,37 @@ void drawUsageWidget(int x, int y, int w, int h, uint32_t& cache, bool force) {
 
   const int barX = 10;
   const int barW = w - 20;
+  const int gap = 4;  // between the name and the value
+  // Both names are small when either is too wide to fit next to "100%", whatever
+  // the values are now, so they don't change size as the values do.
+  uint8_t nameSize = TEXT_BODY;
+  for (int i = 0; i < usageRowCount; i++) {
+    if (measureText(sprSmall, usageRows[i].label, TEXT_BODY) + gap + measureText(sprSmall, "100%", TEXT_BODY) > barW) {
+      nameSize = TEXT_CAPTION;
+    }
+  }
+  // Likewise both values are small when either still doesn't fit ("ChatGPT" at 100%).
+  uint8_t valueSize = TEXT_BODY;
+  for (int i = 0; i < usageRowCount; i++) {
+    if (measureText(sprSmall, usageRows[i].label, nameSize) + gap + measureText(sprSmall, usageRows[i].text, TEXT_BODY) > barW) {
+      valueSize = TEXT_CAPTION;
+    }
+  }
+  const int captionDy = 6;  // puts TEXT_CAPTION on TEXT_BODY's baseline
   for (int i = 0; i < usageRowCount; i++) {
     const UsageRow& row = usageRows[i];
     int rowY = CARD_ROW_Y + i * CARD_ROW_STEP;
 
     sprSmall.setTextDatum(TL_DATUM);
     sprSmall.setTextColor(stale ? COL_DIM : COL_TEXT, COL_PANEL);
-    drawText(sprSmall, row.label, barX, rowY, TEXT_BODY);
+    int valueW = measureText(sprSmall, row.text, valueSize);
+    drawText(sprSmall, fitText(sprSmall, row.label, nameSize, barW - gap - valueW), barX,
+             rowY + (nameSize == TEXT_CAPTION ? captionDy : 0), nameSize);
 
     sprSmall.setTextDatum(TR_DATUM);
     uint16_t valueColor = stale ? COL_DIM : (row.percent >= 0 ? usageBarColor(row.percent) : COL_TEXT);
     sprSmall.setTextColor(valueColor, COL_PANEL);
-    drawText(sprSmall, row.text, w - 10, rowY, TEXT_BODY);
+    drawText(sprSmall, row.text, w - 10, rowY + (valueSize == TEXT_CAPTION ? captionDy : 0), valueSize);
 
     drawUsageBar(sprSmall, barX, rowY + 17, barW, 4, row.percent,
                  stale ? COL_DIM : usageBarColor(row.percent));
