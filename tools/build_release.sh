@@ -32,16 +32,13 @@ for display in st7789 ili9341; do
         ili9341) flags=-DGHOSTLIGHT_ILI9341 ; label=ILI9341 ;;
     esac
     echo "== Building for the $label display"
-    # Exported, so installer_parts.py's call to PlatformIO sees the same flags:
-    # PlatformIO clears the build folder when the flags change.
-    export PLATFORMIO_BUILD_FLAGS="$flags"
-    $pio run -e lowmem
+    PLATFORMIO_BUILD_FLAGS="$flags" $pio run -e lowmem
 
     cp "$build/firmware.factory.bin" "$out/ghostlight-$version-$display-full.bin"
     cp "$build/firmware.bin" "$out/ghostlight-$version-$display-update.bin"
 
     # The installer writes the pieces separately, so it can keep the settings.
-    python tools/installer_parts.py lowmem "$out/site" "$display" "$label" "$version"
+    python tools/installer_parts.py "$build" "$out/site" "$display" "$label" "$version"
 done
 
 cp site/index.html "$out/site/"
