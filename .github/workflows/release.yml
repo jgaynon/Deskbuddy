@@ -1,0 +1,84 @@
+# Builds Ghostlight for each version tag, attaches the firmware to a GitHub release,
+# and publishes the browser installer on GitHub Pages.
+#
+#   git tag v1.2.0 && git push fork v1.2.0
+#
+# Running it by hand from the Actions tab builds everything and keeps the files as a
+# download on the run's page, without releasing or publishing.
+#
+# The installer is pushed to the gh-pages branch. After the first release, turn it on
+# once under Settings > Pages: Deploy from a branch, gh-pages, / (root).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The lowmem build compiles the ESP32 framework, which takes a while the first
+      # time. Keeping the tools between runs makes later releases much quicker.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=$GITHUB_REF_NAME
+          else version=dev-${GITHUB_SHA::7}; fi
+          sh tools/build_release.sh "$version"
+
+      - name: Keep the files on the run's page
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghostlight
+          path: dist
+
+      - name: Attach the firmware to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          # A release made on the website already exists by the time this runs.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.bin --clobber
+          else
+            gh release create "$tag" dist/*.bin --title "Ghostlight $tag" --generate-notes --verify-tag
+          fi
+
+      - name: Publish the installer
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A fresh single commit each time, so old firmware files don't pile up.
+          cd dist/site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m "Installer for $GITHUB_REF_NAME"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

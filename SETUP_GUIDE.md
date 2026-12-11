@@ -1,11 +1,22 @@
 # Ghostlight Setup Guide
 
-This guide explains how to install and upload the Ghostlight software to a compatible ESP32 touchscreen board using **Arduino IDE**. If you prefer **PlatformIO**, see [Building with PlatformIO](#building-with-platformio) instead of steps 1 to 7.
+This guide explains how to install and upload the Ghostlight software to a compatible ESP32 touchscreen board using **Arduino IDE**. If you prefer **PlatformIO**, see [Building with PlatformIO](#building-with-platformio) instead of steps 1 to 7. If you don't want to change the code, [install it from your browser](#installing-from-your-browser) and skip to step 8.
 
 > **Coming from Deskbuddy?** That was this project's name until December 2026. Install the new firmware over WiFi as usual: your settings and WiFi are kept. After that:
 >
 > - The web address becomes **http://ghostlight.local**
 > - The PC script is now `tools/ghostlight_usage.py`, so change its name and `--host ghostlight.local` wherever you start it (a scheduled task, or Claude Code's status line). It moves its own files from `~/.deskbuddy` to `~/.ghostlight`, and still reads `DESKBUDDY_PASSWORD` if `GHOSTLIGHT_PASSWORD` isn't set
+
+## Installing from your browser
+
+The quickest way: the **[browser installer](https://jgaynon.github.io/Ghostlight/)** puts the latest release on your board over USB, with nothing to install. It needs Chrome or Edge on a computer.
+
+1. Pick the display chip. Most boards have an **ST7789**; if the screen stays blank or the colours look wrong afterwards, install again with **ILI9341**
+2. Connect the board by USB, press **Install** and choose its port (often *USB-SERIAL CH340*)
+3. The first time, tick **Erase device**. When reinstalling, leave it unticked to keep your settings
+4. Continue with [step 8](#8-first-boot-and-wifi-setup) to connect it to WiFi
+
+The same files are on the [releases page](https://github.com/jgaynon/Ghostlight/releases): `-full.bin` is the whole flash image for USB tools such as esptool (write it at address 0), and `-update.bin` is for [updates over WiFi](#10-firmware-updates-over-wifi-ota). Both are the [lowmem build](#building-with-more-free-memory).
 
 ## What You Need
 
@@ -181,6 +192,19 @@ The firmware is `.pio/build/lowmem/firmware.bin`. Upload it over WiFi (section 1
 - If a build fails in a way you can't explain, delete that folder and `sdkconfig.defaults` in the Ghostlight folder, then build again
 - Arduino IDE can't do this; it always uses the standard framework
 
+### Making a release
+
+Pushing a version tag to GitHub builds the release and updates the browser installer (`.github/workflows/release.yml`):
+
+```
+git tag v1.2.0
+git push fork v1.2.0
+```
+
+GitHub Actions builds the lowmem firmware for both display chips with `tools/build_release.sh`, attaches the four `.bin` files to a GitHub release for the tag, and pushes the installer page (`site/index.html`) and the firmware to the `gh-pages` branch. After the first release, turn on GitHub Pages once: **Settings > Pages**, *Deploy from a branch*, `gh-pages`, `/ (root)`.
+
+To try it without releasing, run the **Release** workflow by hand from the Actions tab: the files are kept as a download on the run's page. The first run takes about 15 minutes while it compiles the framework; later ones reuse it.
+
 ## 8. First Boot and WiFi Setup
 
 On the first boot, Ghostlight has no WiFi saved, so it opens its own setup network. The screen shows these steps:
@@ -269,7 +293,7 @@ The same password protects **Forget WiFi**. To change or remove it later, you ne
 
 ### Option A: upload from the browser
 
-1. In Arduino IDE, choose **Sketch > Export Compiled Binary**. The `.bin` file is saved in a `build` folder next to the sketch
+1. Download the `-update.bin` file for your display from the [releases page](https://github.com/jgaynon/Ghostlight/releases). Or, to install your own build, choose **Sketch > Export Compiled Binary** in Arduino IDE: the `.bin` file is saved in a `build` folder next to the sketch
 2. In the web interface, press **Upload firmware (.bin)** (or open `http://ghostlight.local/update`)
 3. Log in with username **admin** and your device password
 4. Choose the `.bin` file and press **Upload and install**
@@ -530,6 +554,7 @@ The cheapest hours are often in the middle of the night, so with quiet hours on,
 
 ### The display stays black or white
 
+- Your board may have the other display chip. Install again and pick **ILI9341** in the browser installer, or uncomment `#define GHOSTLIGHT_ILI9341` in `User_Setup.h` and build again
 - Check the TFT_eSPI `User_Setup.h`
 - Confirm the correct display driver is selected
 - Verify that the board is receiving power
